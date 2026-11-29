@@ -1,3 +1,5 @@
+import type { NightwatchDesiredCapabilities } from "nightwatch";
+
 // The creation of the capabilities is based on 
 // https://www.browserstack.com/automate/capabilities
 export interface SeleniumSettings {
@@ -14,24 +16,20 @@ export interface WebDriverSettings {
   cli_args?: { [key: string]: string | undefined };
 }
 
-export interface Capabilities {
-  browserName: string,
-}
-
-export interface BrowserCapabilities extends Capabilities {
+export interface BrowserCapabilities extends NightwatchDesiredCapabilities {
   browserVersion: string,
   os: string,
   osVersion: string;
 }
 
-export interface MobileCapabilities extends Capabilities {
+export interface MobileCapabilities extends NightwatchDesiredCapabilities {
   device: string,
   realMobile: boolean,
   osVersion: string;
 }
 
 export interface TestEnvironment {
-  desiredCapabilities: Capabilities;
+  desiredCapabilities: NightwatchDesiredCapabilities;
   selenium_host?: string;
   selenium_port?: number;
   webdriver?: WebDriverSettings;
@@ -50,19 +48,19 @@ export interface Configuration {
 
 export function browserCapabilities(browserName: string, browserVersion: string, osName: string, osVersion: string): BrowserCapabilities {
   return {
-    'browserName': browserName,
-    'browserVersion': browserVersion,
-    'os': osName,
-    'osVersion': osVersion,
+    browserName,
+    browserVersion,
+    os: osName,
+    osVersion,
   }
 }
 
 export function mobileCapabilities(deviceOS: string, deviceName: string, osVersion: string, realMobile=true): MobileCapabilities {
   return {
-    'device': deviceName,
-    'osVersion': osVersion,
-    'realMobile': realMobile,
-    'browserName': deviceOS, // Seems strange, but this is what BrowserStack shows in their examples
+    device: deviceName,
+    osVersion,
+    realMobile,
+    browserName: deviceOS, // Seems strange, but this is what BrowserStack shows in their examples
   }
 }
 

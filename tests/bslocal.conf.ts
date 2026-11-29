@@ -36,7 +36,7 @@ const nightwatch_config: Configuration = {
         ...BSLOCAL_CAPABILITIES,
         ...browserCapabilities('chrome', 'latest', 'Windows', '10'),
       }
-    }
+    },
   }
 };
 
