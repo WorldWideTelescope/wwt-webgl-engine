@@ -33,8 +33,8 @@
   "scripts": {
     "build": "tsc",
     "clean": "rimraf dist tests_output *.log",
-    "local": "nightwatch -c dist/local.conf.js",
-    "bs-local": "node scripts/bslocal.runner.js -c dist/bslocal.conf.js"
+    "local": "BROWSERSTACK_LOCAL=true nightwatch",
+    "bs-local": "nightwatch"
   },
   "version": "0.0.0-dev.0"
 }

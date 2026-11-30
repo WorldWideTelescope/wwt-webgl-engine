@@ -1,3 +1,5 @@
+import { parseArgs } from "node:util";
+
 import type { NightwatchOptions } from "nightwatch";
 
 const useLocalTunnel = process.env.BROWSERSTACK_LOCAL === "true";
@@ -20,6 +22,17 @@ interface BrowserStackPluginOptions {
 type Config = NightwatchOptions & {
   "@nightwatch/browserstack"?: BrowserStackPluginOptions;
 };
+
+const { values } = parseArgs({
+  options: {
+    env: {
+      type: "string",
+      short: "e",
+      multiple: true,
+    }
+  }
+});
+const isBrowserStackRun = values.env?.some(env => env.startsWith("browserstack")) ?? false;
 
 const config: Config = {
   src_folders: [""],
@@ -68,11 +81,11 @@ const config: Config = {
     "chrome.mobile": {
       extends: "chrome",
       desiredCapabilities: {
-        "goog:chromeOptions": {
-          mobileEmulation: {
-            deviceName: "Pixel 7",
-          },
-        }
+      "goog:chromeOptions": {
+        mobileEmulation: {
+          deviceName: "Pixel 7",
+        },
+      }
       }
     },
 
@@ -203,4 +216,4 @@ const config: Config = {
   },
 };
 
-export default config;
+module.exports = config;
