@@ -22,6 +22,9 @@
     "ts-node": "^10.9.2",
     "typescript": "~4.9"
   },
+  "installConfig": {
+    "hoistingLimits": "workspaces"
+  },
   "homepage": "https://worldwidetelescope.org/home/",
   "keywords": [
     "WorldWide Telescope"
