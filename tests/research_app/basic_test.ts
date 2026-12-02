@@ -8,8 +8,7 @@ import {
 import { ResearchAppPage, ResearchAppSections } from "../page_objects/researchApp";
 
 import {
-    EnhancedPageObject,
-    NightwatchBrowser,
+    NightwatchAPI,
     NightwatchTests,
 } from "nightwatch";
 
@@ -21,9 +20,9 @@ const tests: appTests = {
 
     // Kinda kludgy, but this makes things work TypeScript-wise
     // We need to do this since the value get initialized in the `before` method
-    app: null as unknown as (EnhancedPageObject & ResearchAppPage),
+    app: null as unknown as ResearchAppPage,
 
-    before: function (browser: NightwatchBrowser): void {
+    before: function (browser: NightwatchAPI): void {
         browser.globals.waitForConditionTimeout = 30000;
         this.app = browser.page.researchApp();
     },
@@ -41,7 +40,7 @@ const tests: appTests = {
     // are displayed, and that any initial values are correct
     'Initial configuration': function () {
         const app = this.app;
-        const sections = app.section as ResearchAppSections;
+        const sections = app.section;
         const displayPanel = sections.displayPanel;
         const controls = sections.controls;
 
@@ -66,9 +65,9 @@ const tests: appTests = {
     },
 
     // Test the functionality of the background chooser
-    'Background selection': async function (browser: NightwatchBrowser) {
+    'Background selection': async function (browser: NightwatchAPI) {
         const app = this.app;
-        const sections = app.section as ResearchAppSections;
+        const sections = app.section;
         const controls = sections.controls;
         const tools = sections.tools;
 
@@ -189,9 +188,9 @@ const tests: appTests = {
     //     displayPanel.expect.elements("@catalogItem").count.to.equal(0);
     // },
 
-    'PHAT FITS': function (browser: NightwatchBrowser) {
+    'PHAT FITS': function (browser: NightwatchAPI) {
         const app = this.app;
-        const sections = app.section as ResearchAppSections;
+        const sections = app.section;
         const controls = sections.controls;
         const tools = sections.tools;
         const displayPanel = sections.displayPanel;
@@ -250,7 +249,7 @@ const tests: appTests = {
 
     },
 
-    after: function (browser: NightwatchBrowser) {
+    after: function (browser: NightwatchAPI) {
         browser.end();
     }
 }

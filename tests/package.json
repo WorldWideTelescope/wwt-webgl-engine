@@ -16,12 +16,11 @@
   "devDependencies": {
     "@nightwatch/browserstack": "^3.11.8",
     "@types/nightwatch": "^2.3.12",
-    "chromedriver": "^119.0.1",
-    "edgedriver": "^4.17134.1",
-    "geckodriver": "^2.0.3",
+    "@types/node": "^26.6.11",
     "nightwatch": "^3",
     "rimraf": "^3",
-    "typescript": "~4.8.4"
+    "ts-node": "^10.9.2",
+    "typescript": "~4.9"
   },
   "homepage": "https://worldwidetelescope.org/home/",
   "keywords": [
@@ -33,8 +32,9 @@
   "scripts": {
     "build": "tsc",
     "clean": "rimraf dist tests_output *.log",
-    "local": "BROWSERSTACK_LOCAL=true nightwatch",
-    "bs-local": "nightwatch"
+    "local": "BROWSERSTACK_LOCAL=true nightwatch -c nightwatch.conf.cts",
+    "bs-local": "nightwatch -c nightwatch.conf.cts"
   },
+  "type": "module",
   "version": "0.0.0-dev.0"
 }
