@@ -5,7 +5,7 @@ import {
     expectAllVisible
 } from "../utils";
 
-import { ResearchAppPage, ResearchAppSections } from "../page_objects/researchApp";
+import { ResearchAppPage } from "../page_objects/researchApp";
 
 import {
     NightwatchAPI,
@@ -97,7 +97,8 @@ const tests: appTests = {
         app.expect.element("@toolMenu").to.not.be.visible;
         tools.expect.element("@backgroundDropdown").to.be.present;
         browser.perform(async () => {
-            tools.expect.elements("@backgroundDropdownOption").count.to.equal(await app.backgroundCount());
+            const count = await app.backgroundCount();
+            tools.expect.elements("@backgroundDropdownOption").count.to.equal(count);
         });
 
         // Verify that the first catalog in the list has the correct name and description
@@ -241,7 +242,7 @@ const tests: appTests = {
 
         // If we click the title again, the detail container should go away
         displayPanel.click("@imageryTitle");
-        displayPanel.expect.element({ selector: "@imageryDetailContainer", index: 0 }).to.not.be.present;
+        displayPanel.expect.element("@imageryDetailContainer").to.not.be.present;
 
         // If we click the delete button, the layer should be removed from the display panel
         displayPanel.click(buttons[2]);
