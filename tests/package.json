@@ -15,9 +15,8 @@
   "description": "Tests for the WorldWide Telescope engine and apps.",
   "devDependencies": {
     "@nightwatch/browserstack": "^3.11.8",
-    "@types/nightwatch": "^2.3.12",
-    "@types/node": "^26.6.11",
-    "nightwatch": "^3",
+    "@types/node": "22.9.3",
+    "nightwatch": "^3.16",
     "rimraf": "^3",
     "ts-node": "^10.9.2",
     "typescript": "~4.9"
