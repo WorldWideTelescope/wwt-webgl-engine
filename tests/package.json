@@ -32,7 +32,7 @@
   "name": "@wwtelescope/tests",
   "repository": "github:WorldWideTelescope/wwt-webgl-engine",
   "scripts": {
-    "build": "tsc",
+    "build": "tsc --noEmit",
     "clean": "rimraf dist tests_output *.log",
     "bs-local": "BROWSERSTACK_LOCAL=true nightwatch -c nightwatch.conf.cts",
     "local": "nightwatch -c nightwatch.conf.cts"
