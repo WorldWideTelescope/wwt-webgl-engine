@@ -33,7 +33,14 @@ const { values } = parseArgs({
   },
   strict: false,
 });
-const isBrowserStackRun = values.env?.some((env: string) => env.startsWith("browserstack")) ?? false;
+
+const environments = values.env;
+const isBrowserStackRun = 
+  (environments && environments.length > 0) ?
+    environments.some((env: string) => env.startsWith("browserstack")) :
+    process.env.NW_BROWSERSTACK_RUN === "true";
+process.env.NW_BROWSERSTACK_RUN = String(isBrowserStackRun);
+
 const localDirectory = __dirname;
 
 const config: Config = {
