@@ -25,7 +25,7 @@ jobs:
   - task: UseNode@1
     displayName: Set up node.js
     inputs:
-      version: '16'
+      version: '18'
 
   - bash: cranko release-workflow apply-versions
     displayName: Apply versions with Cranko
