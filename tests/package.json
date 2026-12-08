@@ -34,8 +34,8 @@
   "scripts": {
     "build": "tsc",
     "clean": "rimraf dist tests_output *.log",
-    "local": "BROWSERSTACK_LOCAL=true nightwatch -c nightwatch.conf.cts",
-    "bs-local": "nightwatch -c nightwatch.conf.cts"
+    "bs-local": "BROWSERSTACK_LOCAL=true nightwatch -c nightwatch.conf.cts",
+    "local": "nightwatch -c nightwatch.conf.cts"
   },
   "type": "module",
   "version": "0.0.0-dev.0"
