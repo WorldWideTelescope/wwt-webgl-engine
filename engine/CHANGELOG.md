@@ -1,5 +1,12 @@
 # rc: micro bump
 
+- Don't check which URL to use for an imageset when creating a `Place` from XML (#500, @Carifio24).
+- Fix a potential divide-by-zero error in slew moves (#495, @Carifio24).
+- Add mocha as a dev dependency, as it's no longer picked up from Nightwatch (#491, @Carifio24).
+
+
+# @wwtelescope/engine 7.42.1 (2026-11-20)
+
 - Fix issues with URL resolution for Healpix imagesets (#488, @Carifio24).
 
 
