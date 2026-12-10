@@ -181,9 +181,6 @@ Place._fromXml = function (place) {
     if (backgroundImageSet != null) {
         var imageSet = Util.selectSingleNode(backgroundImageSet, 'ImageSet');
         newPlace._backgroundImageSet = Imageset.fromXMLNode(imageSet);
-        if (newPlace._backgroundImageSet) {
-            newPlace._backgroundImageSet.determineUrlToUse(this.get_lng(), this.get_lat());
-        }
     }
     var study = Util.selectSingleNode(place, 'ForegroundImageSet');
     if (study != null) {
@@ -193,9 +190,6 @@ Place._fromXml = function (place) {
     study = Util.selectSingleNode(place, 'ImageSet');
     if (study != null) {
         newPlace._studyImageset = Imageset.fromXMLNode(study);
-        if (newPlace._studyImageset) {
-            newPlace._studyImageset.determineUrlToUse(this.get_lng(), this.get_lat());
-        }
     }
     return newPlace;
 };

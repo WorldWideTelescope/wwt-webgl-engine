@@ -5,11 +5,10 @@ import {
     expectAllVisible
 } from "../utils";
 
-import { ResearchAppPage, ResearchAppSections } from "../page_objects/researchApp";
+import { ResearchAppPage } from "../page_objects/researchApp";
 
 import {
-    EnhancedPageObject,
-    NightwatchBrowser,
+    NightwatchAPI,
     NightwatchTests,
 } from "nightwatch";
 
@@ -21,9 +20,9 @@ const tests: appTests = {
 
     // Kinda kludgy, but this makes things work TypeScript-wise
     // We need to do this since the value get initialized in the `before` method
-    app: null as unknown as (EnhancedPageObject & ResearchAppPage),
+    app: null as unknown as ResearchAppPage,
 
-    before: function (browser: NightwatchBrowser): void {
+    before: function (browser: NightwatchAPI): void {
         browser.globals.waitForConditionTimeout = 30000;
         this.app = browser.page.researchApp();
     },
@@ -41,7 +40,7 @@ const tests: appTests = {
     // are displayed, and that any initial values are correct
     'Initial configuration': function () {
         const app = this.app;
-        const sections = app.section as ResearchAppSections;
+        const sections = app.section;
         const displayPanel = sections.displayPanel;
         const controls = sections.controls;
 
@@ -66,9 +65,9 @@ const tests: appTests = {
     },
 
     // Test the functionality of the background chooser
-    'Background selection': async function (browser: NightwatchBrowser) {
+    'Background selection': async function (browser: NightwatchAPI) {
         const app = this.app;
-        const sections = app.section as ResearchAppSections;
+        const sections = app.section;
         const controls = sections.controls;
         const tools = sections.tools;
 
@@ -98,7 +97,8 @@ const tests: appTests = {
         app.expect.element("@toolMenu").to.not.be.visible;
         tools.expect.element("@backgroundDropdown").to.be.present;
         browser.perform(async () => {
-            tools.expect.elements("@backgroundDropdownOption").count.to.equal(await app.backgroundCount());
+            const count = await app.backgroundCount();
+            tools.expect.elements("@backgroundDropdownOption").count.to.equal(count);
         });
 
         // Verify that the first catalog in the list has the correct name and description
@@ -189,9 +189,9 @@ const tests: appTests = {
     //     displayPanel.expect.elements("@catalogItem").count.to.equal(0);
     // },
 
-    'PHAT FITS': function (browser: NightwatchBrowser) {
+    'PHAT FITS': function (browser: NightwatchAPI) {
         const app = this.app;
-        const sections = app.section as ResearchAppSections;
+        const sections = app.section;
         const controls = sections.controls;
         const tools = sections.tools;
         const displayPanel = sections.displayPanel;
@@ -242,7 +242,7 @@ const tests: appTests = {
 
         // If we click the title again, the detail container should go away
         displayPanel.click("@imageryTitle");
-        displayPanel.expect.element({ selector: "@imageryDetailContainer", index: 0 }).to.not.be.present;
+        displayPanel.expect.element("@imageryDetailContainer").to.not.be.present;
 
         // If we click the delete button, the layer should be removed from the display panel
         displayPanel.click(buttons[2]);
@@ -250,7 +250,7 @@ const tests: appTests = {
 
     },
 
-    after: function (browser: NightwatchBrowser) {
+    after: function (browser: NightwatchAPI) {
         browser.end();
     }
 }
