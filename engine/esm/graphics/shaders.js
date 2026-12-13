@@ -1405,6 +1405,7 @@ TileShader.sunPosition = Vector3d.create(-1, -1, -1);
 TileShader.minLightingBrightness = 1;
 TileShader.atmosphereColor = Color.fromArgb(0, 0, 0, 0);
 TileShader.atmosphereColorLoc = 0;
+TileShader._WVP = null;
 
 TileShader.init = function (renderContext) {
     var gl = renderContext.gl;
@@ -1441,8 +1442,7 @@ TileShader.init = function (renderContext) {
         attribute vec3 aVertexPosition;
         attribute vec2 aTextureCoord;
 
-        uniform mat4 uMVMatrix;
-        uniform mat4 uPMatrix;
+        uniform mat4 uMVPMatrix;
         uniform vec3 uCenterScreen;
         uniform vec3 uCenterWorld;
 
@@ -1474,8 +1474,7 @@ TileShader.init = function (renderContext) {
     gl.useProgram(TileShader._prog);
     TileShader.vertLoc = gl.getAttribLocation(TileShader._prog, 'aVertexPosition');
     TileShader.textureLoc = gl.getAttribLocation(TileShader._prog, 'aTextureCoord');
-    TileShader.projMatLoc = gl.getUniformLocation(TileShader._prog, 'uPMatrix');
-    TileShader.mvMatLoc = gl.getUniformLocation(TileShader._prog, 'uMVMatrix');
+    TileShader.pmvMatLoc = gl.getUniformLocation(TileShader._prog, 'uPMVMatrix');
     TileShader.sampLoc = gl.getUniformLocation(TileShader._prog, 'uSampler');
     TileShader.centerScreenLoc = gl.getUniformLocation(TileShader._prog, 'uCenterScreen');
     TileShader.centerWorldLoc = gl.getUniformLocation(TileShader._prog, 'uCenterWorld');
@@ -1487,39 +1486,76 @@ TileShader.init = function (renderContext) {
     set_tileDemEnabled(true);
     gl.enable(WEBGL.BLEND);
     gl.blendFunc(WEBGL.SRC_ALPHA, WEBGL.ONE_MINUS_SRC_ALPHA);
+    gl.uniform1i(TileShader.sampLoc, 0);
     TileShader.initialized = true;
 };
 
-TileShader.use = function (renderContext, vertex, index, texture, opacity, noDepth, centerWorld, smooth=true) {
+TileShader.begin = function (renderContext, opacity, noDepth, smooth=true) {
+    var gl = renderContext.gl;
+    if (!gl) return;
+
+    if (!TileShader.initialized) {
+        TileShader.init(renderContext);
+    }
+    gl.useProgram(TileShader._prog);
+    gl.activeTexture(WEBGL.TEXTURE0);
+
+
+    var pmvMat = Matrix3d.multiplyMatrix(renderContext.get_world(), renderContext.get_view());
+    gl.uniform1f(TileShader.opacityLoc, opacity);
+    gl.uniform1f(TileShader.minBrightnessLoc, (renderContext.lighting) ? TileShader.minLightingBrightness : 1);
+    if (renderContext.lighting) {
+        gl.uniform3f(TileShader.atmosphereColorLoc, TileShader.atmosphereColor.r / 255, TileShader.atmosphereColor.g / 255, TileShader.atmosphereColor.b / 255);
+    } else {
+        gl.uniform3f(TileShader.atmosphereColorLoc, 0, 0, 0);
+    }
+
+    gl.uniformMatrix4fv(TileShader.mvMatLoc, false, mvMat.floatArray());
+    gl.uniformMatrix4fv(TileShader.projMatLoc, false, renderContext.get_projection().floatArray());
+
+    disableVertexAttribArrays(gl);
+    gl.enableVertexAttribArray(TileShader.vertLoc);
+    gl.enableVertexAttribArray(TileShader.textureLoc);
+    gl.texParameteri(WEBGL.TEXTURE_2D, WEBGL.TEXTURE_MIN_FILTER, smooth ? WEBGL.LINEAR_MIPMAP_NEAREST : WEBGL.NEAREST_MIPMAP_NEAREST);
+    gl.texParameteri(WEBGL.TEXTURE_2D, WEBGL.TEXTURE_MAG_FILTER, smooth ? WEBGL.LINEAR : WEBGL.NEAREST);
+    gl.enable(WEBGL.BLEND);
+    if (noDepth) {
+        gl.blendFunc(WEBGL.SRC_ALPHA, WEBGL.ONE);
+    } else {
+        gl.blendFunc(WEBGL.SRC_ALPHA, WEBGL.ONE_MINUS_SRC_ALPHA);
+    }
+};
+
+TileShader.bindTile = function (renderContext, vertexBuffer, texture, centerWorld) {
+    var gl = renderContext.gl;
+    if (!gl) return;
+
     if (texture == null) {
         texture = Texture.getEmpty();
     }
+    gl.bindTexture(WEBGL.TEXTURE_2D, texture);
+
+    // "This would be clearer by making the 'centerWorld' parameter optional. Unfortunately, that's not allowed in C# 2.0"
+    if (centerWorld.lengthSq() > 0.001) {
+        var wvp = Matrix3d.multiplyMatrix(mvMat, renderContext.get_projection());
+        var centerScreen = wvp.transform(centerWorld);
+        gl.uniform3f(TileShader.centerScreenLoc, centerScreen.x, centerScreen.y, centerScreen.z);
+    } else {
+        gl.uniform3f(TileShader.centerScreenLoc, 0, 0, 0);
+    }
+};
+
+TileShader.drawPart = function (renderContext, indexBuffer) {
+    var gl = renderContext.gl;
+    if (!gl) return;
+};
+
+TileShader.use = function (renderContext, vertex, index, texture, opacity, noDepth, centerWorld, smooth=true) {
+
     var gl = renderContext.gl;
     if (gl != null) {
-        if (!TileShader.initialized) {
-            TileShader.init(renderContext);
-        }
-        gl.useProgram(TileShader._prog);
-        var mvMat = Matrix3d.multiplyMatrix(renderContext.get_world(), renderContext.get_view());
-        gl.uniform1f(TileShader.opacityLoc, opacity);
-        gl.uniform1f(TileShader.minBrightnessLoc, (renderContext.lighting) ? TileShader.minLightingBrightness : 1);
-        if (renderContext.lighting) {
-            gl.uniform3f(TileShader.atmosphereColorLoc, TileShader.atmosphereColor.r / 255, TileShader.atmosphereColor.g / 255, TileShader.atmosphereColor.b / 255);
-        } else {
-            gl.uniform3f(TileShader.atmosphereColorLoc, 0, 0, 0);
-        }
         gl.uniform3f(TileShader.centerWorldLoc, centerWorld.x, centerWorld.y, centerWorld.z);
 
-        // "This would be clearer by making the 'centerWorld' parameter optional. Unfortunately, that's not allowed in C# 2.0"
-        if (centerWorld.lengthSq() > 0.001) {
-            var wvp = Matrix3d.multiplyMatrix(mvMat, renderContext.get_projection());
-            var centerScreen = wvp.transform(centerWorld);
-            gl.uniform3f(TileShader.centerScreenLoc, centerScreen.x, centerScreen.y, centerScreen.z);
-        } else {
-            gl.uniform3f(TileShader.centerScreenLoc, 0, 0, 0);
-        }
-        gl.uniformMatrix4fv(TileShader.mvMatLoc, false, mvMat.floatArray());
-        gl.uniformMatrix4fv(TileShader.projMatLoc, false, renderContext.get_projection().floatArray());
         TileShader.sunPosition.normalize();
         var mvInv = renderContext.get_view().clone();
         mvInv.set_m41(0);
@@ -1529,29 +1565,16 @@ TileShader.use = function (renderContext, vertex, index, texture, opacity, noDep
         var sp = Vector3d._transformCoordinate(TileShader.sunPosition, mvInv);
         sp.normalize();
         gl.uniform3f(TileShader.sunLoc, -sp.x, -sp.y, -sp.z);
-        gl.uniform1i(TileShader.sampLoc, 0);
         if (renderContext.space || noDepth) {
             gl.disable(WEBGL.DEPTH_TEST);
         } else {
             gl.enable(WEBGL.DEPTH_TEST);
         }
-        disableVertexAttribArrays(gl);
         gl.bindBuffer(WEBGL.ARRAY_BUFFER, vertex);
-        gl.enableVertexAttribArray(TileShader.vertLoc);
-        gl.enableVertexAttribArray(TileShader.textureLoc);
+
         gl.vertexAttribPointer(TileShader.vertLoc, 3, WEBGL.FLOAT, false, 20, 0);
         gl.vertexAttribPointer(TileShader.textureLoc, 2, WEBGL.FLOAT, false, 20, 12);
-        gl.activeTexture(WEBGL.TEXTURE0);
-        gl.bindTexture(WEBGL.TEXTURE_2D, texture);
         gl.bindBuffer(WEBGL.ELEMENT_ARRAY_BUFFER, index);
-        gl.texParameteri(WEBGL.TEXTURE_2D, WEBGL.TEXTURE_MIN_FILTER, smooth ? WEBGL.LINEAR_MIPMAP_NEAREST : WEBGL.NEAREST_MIPMAP_NEAREST);
-        gl.texParameteri(WEBGL.TEXTURE_2D, WEBGL.TEXTURE_MAG_FILTER, smooth ? WEBGL.LINEAR : WEBGL.NEAREST);
-        gl.enable(WEBGL.BLEND);
-        if (noDepth) {
-            gl.blendFunc(WEBGL.SRC_ALPHA, WEBGL.ONE);
-        } else {
-            gl.blendFunc(WEBGL.SRC_ALPHA, WEBGL.ONE_MINUS_SRC_ALPHA);
-        }
     }
 };
 
