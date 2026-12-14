@@ -10,7 +10,7 @@ import { globalWWTControl, makeNewHipsProperties } from "./data_globals.js";
 import { set_tileDemEnabled, set_tileUvMultiple, tileCacheGetTile } from "./render_globals.js";
 import { Util } from "./baseutil.js";
 import { WEBGL } from "./graphics/webgl_constants.js";
-import { TileShader } from "./graphics/shaders.js";
+import { FitsShader, TileShader } from "./graphics/shaders.js";
 import { CameraParameters } from "./camera_parameters.js";
 import { Colors } from "./color.js";
 import { Coordinates } from "./coordinates.js";
@@ -420,11 +420,13 @@ var RenderContext$ = {
     drawImageSet: function (imageset, opacity, smooth=true) {
         var maxX = RenderContext.getTilesXForLevel(imageset, imageset.get_baseLevel());
         var maxY = RenderContext.getTilesYForLevel(imageset, imageset.get_baseLevel());
+        var shader = imageset.get_extension().toLowerCase().indexOf('.fits') > -1 ? FitsShader : TileShader;
+        shader.begin(this, opacity / 100, false, smooth);
         for (var x = 0; x < maxX; x++) {
             for (var y = 0; y < maxY; y++) {
                 var tile = tileCacheGetTile(imageset.get_baseLevel(), x, y, imageset, null);
                 if (tile != null) {
-                    tile.draw3D(this, opacity, smooth);
+                    tile.draw3D(this, opacity / 100, false, smooth);
                 }
             }
         }
