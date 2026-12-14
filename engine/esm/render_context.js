@@ -21,6 +21,7 @@ import { Settings } from "./settings.js";
 import { SpaceTimeController } from "./space_time_controller.js";
 import { CatalogSpreadSheetLayer } from "./layers/spreadsheet_layer.js";
 import { LayerManager } from "./layers/layer_manager.js";
+import { usesFitsShader } from "./graphics/webgl_utils.js";
 
 
 // wwtlib.InViewReturnMessage
@@ -420,8 +421,8 @@ var RenderContext$ = {
     drawImageSet: function (imageset, opacity, smooth=true) {
         var maxX = RenderContext.getTilesXForLevel(imageset, imageset.get_baseLevel());
         var maxY = RenderContext.getTilesYForLevel(imageset, imageset.get_baseLevel());
-        var isFits = imageset.get_extension().toLowerCase().indexOf('.fits') > -1;
-        if (isFits) {
+        var usesFits = usesFitsShader(imageset);
+        if (usesFits) {
             FitsShader.begin(this, opacity / 100, false, imageset.get_fitsProperties(), smooth);
         } else {
             TileShader.begin(this, opacity / 100, false, smooth);
@@ -430,7 +431,7 @@ var RenderContext$ = {
             for (var y = 0; y < maxY; y++) {
                 var tile = tileCacheGetTile(imageset.get_baseLevel(), x, y, imageset, null);
                 if (tile != null) {
-                    tile.draw3D(this, opacity / 100, false, smooth);
+                    tile.draw3D(this, opacity, smooth);
                 }
             }
         }

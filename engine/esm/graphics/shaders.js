@@ -6,6 +6,7 @@
 import { registerType } from "../typesystem.js";
 import { Matrix3d, Vector3d } from "../double3d.js";
 import { Color } from "../color.js";
+import { ColorMapContainer } from "../layers/color_map_container.js";
 import { set_tileUvMultiple, set_tileDemEnabled, useGlVersion2 } from "../render_globals.js";
 import { WEBGL } from "./webgl_constants.js";
 import { Texture } from "./texture.js";
@@ -15,7 +16,6 @@ import {
   shaderKeywords,
   setupShadersAndProgram,
 } from "./webgl_utils.js";
-import { ColorMapContainer } from "../../src/index.js";
 
 
 // wwtlib.SimpleLineShader
