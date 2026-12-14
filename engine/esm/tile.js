@@ -25,9 +25,9 @@ import { FitsShader, TileShader } from "./graphics/shaders.js";
 import { getTileKey } from "./util.js";
 import { BlendState } from "./blend_state.js";
 import { URLHelpers } from "./url_helpers.js";
-import { ColorMapContainer } from "./layers/color_map_container.js";
 import { FitsImageJs } from "./layers/fits_image_js.js";
 import { FitsImageTile } from "./layers/fits_image_tile.js";
+import { usesFitsShader } from "./graphics/webgl_utils.js";
 
 
 // wwtlib.Tile
@@ -434,7 +434,8 @@ var Tile$ = {
         }
         Tile.tilesInView++;
         this.accomidation = this._computeAccomidation();
-        TileShader.bindTile(renderContext, this._vertexBuffer, this.texture2d, this.globalCenter);
+        var shader = usesFitsShader(this.dataset) ? FitsShader : TileShader;
+        shader.bindTile(renderContext, this._vertexBuffer, this.texture2d, this.globalCenter);
         for (var i = 0; i < 4; i++) {
             if (this.renderChildPart[i].get_targetState()) {
                 this.renderPart(renderContext, i, (opacity / 100), false, smooth);
@@ -498,12 +499,9 @@ var Tile$ = {
                 tri.draw(renderContext.device, renderContext.WVP);
             }
         } else {
-            if (useGlVersion2 && this.fitsImage != null) {
-                FitsShader.drawPart(renderContext, this.getIndexBuffer(part, this.accomidation), this.triangleCount * 3);
-            }
-            else {
-                TileShader.drawPart(renderContext, this.getIndexBuffer(part, this.accomidation), this.triangleCount * 3);
-            }
+            var shader = usesFitsShader(this.dataset) ? FitsShader : TileShader;
+shader.bindTile(renderContext, this._vertexBuffer, this.texture2d, this.globalCenter);
+            shader.drawPart(renderContext, this.getIndexBuffer(part, this.accomidation), this.triangleCount * 3);
         }
     },
 

@@ -1,3 +1,5 @@
+import { useGlVersion2 } from "../render_globals.js";
+
 export function shaderKeywords(webGL2) {
     if (webGL2) {
         return {
@@ -78,4 +80,6 @@ export function disableVertexAttribArrays(gl, count=6) {
     }
 }
 
-
+export function usesFitsShader(imageset) {
+    return (useGlVersion2 && imageset.get_extension().toLowerCase().indexOf('fits') > -1);
+}
