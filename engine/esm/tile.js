@@ -499,16 +499,7 @@ var Tile$ = {
             }
         } else {
             if (useGlVersion2 && this.fitsImage != null) {
-                ColorMapContainer.bindColorMapTexture(tilePrepDevice, this.dataset.get_fitsProperties().colorMapName);
-                FitsShader.min = this.dataset.get_fitsProperties().lowerCut;
-                FitsShader.max = this.dataset.get_fitsProperties().upperCut;
-                FitsShader.containsBlanks = this.dataset.get_fitsProperties().containsBlanks;
-                FitsShader.blankValue = this.dataset.get_fitsProperties().blankValue;
-                FitsShader.bZero = this.dataset.get_fitsProperties().bZero;
-                FitsShader.bScale = this.dataset.get_fitsProperties().bScale;
-                FitsShader.scaleType = this.dataset.get_fitsProperties().scaleType;
-                FitsShader.transparentBlack = this.dataset.get_fitsProperties().transparentBlack;
-                FitsShader.use(renderContext, this._vertexBuffer, this.getIndexBuffer(part, this.accomidation), this.texture2d, opacity, false, this.globalCenter, smooth);
+                FitsShader.drawPart(renderContext, this.getIndexBuffer(part, this.accomidation), this.triangleCount * 3);
             }
             else {
                 TileShader.drawPart(renderContext, this.getIndexBuffer(part, this.accomidation), this.triangleCount * 3);

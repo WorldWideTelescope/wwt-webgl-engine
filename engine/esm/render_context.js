@@ -420,8 +420,12 @@ var RenderContext$ = {
     drawImageSet: function (imageset, opacity, smooth=true) {
         var maxX = RenderContext.getTilesXForLevel(imageset, imageset.get_baseLevel());
         var maxY = RenderContext.getTilesYForLevel(imageset, imageset.get_baseLevel());
-        var shader = imageset.get_extension().toLowerCase().indexOf('.fits') > -1 ? FitsShader : TileShader;
-        shader.begin(this, opacity / 100, false, smooth);
+        var isFits = imageset.get_extension().toLowerCase().indexOf('.fits') > -1;
+        if (isFits) {
+            FitsShader.begin(this, opacity / 100, false, imageset.get_fitsProperties(), smooth);
+        } else {
+            TileShader.begin(this, opacity / 100, false, smooth);
+        }
         for (var x = 0; x < maxX; x++) {
             for (var y = 0; y < maxY; y++) {
                 var tile = tileCacheGetTile(imageset.get_baseLevel(), x, y, imageset, null);
