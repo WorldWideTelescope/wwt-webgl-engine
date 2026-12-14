@@ -15,6 +15,7 @@ import {
   shaderKeywords,
   setupShadersAndProgram,
 } from "./webgl_utils.js";
+import { ColorMapContainer } from "../../src/index.js";
 
 
 // wwtlib.SimpleLineShader
@@ -1562,10 +1563,10 @@ TileShader.bindTile = function (renderContext, vertexBuffer, texture, centerWorl
     gl.uniform3f(TileShader.centerWorldLoc, centerWorld.x, centerWorld.y, centerWorld.z);
 
     gl.bindBuffer(WEBGL.ARRAY_BUFFER, vertexBuffer);
-    if (texture._wwtSmooth != TileShader._smooth) {
+    if (texture._tileSmooth != TileShader._smooth) {
         gl.texParameteri(WEBGL.TEXTURE_2D, WEBGL.TEXTURE_MIN_FILTER, TileShader._smooth ? WEBGL.LINEAR_MIPMAP_NEAREST : WEBGL.NEAREST_MIPMAP_NEAREST);
         gl.texParameteri(WEBGL.TEXTURE_2D, WEBGL.TEXTURE_MAG_FILTER, TileShader._smooth ? WEBGL.LINEAR : WEBGL.NEAREST);
-        texture._wwtSmooth = TileShader._smooth;
+        texture._tileSmooth = TileShader._smooth;
     }
     gl.vertexAttribPointer(TileShader.vertLoc, 3, WEBGL.FLOAT, false, 20, 0);
     gl.vertexAttribPointer(TileShader.textureLoc, 2, WEBGL.FLOAT, false, 20, 12);
@@ -1609,6 +1610,7 @@ FitsShader.max = 0;
 FitsShader.transparentBlack = false;
 FitsShader.containsBlanks = false;
 FitsShader.scaleType = 0;
+FitsShader._WVP = null;
 
 FitsShader.init = function (renderContext) {
     var gl = renderContext.gl;
@@ -1721,68 +1723,111 @@ FitsShader.init = function (renderContext) {
     FitsShader.opacityLoc = gl.getUniformLocation(FitsShader._prog, 'opacity');
     set_tileUvMultiple(1);
     set_tileDemEnabled(true);
+    gl.uniform1i(FitsShader.sampLoc, 0);
+    gl.uniform1i(FitsShader.colorLoc, 1);
     gl.enable(WEBGL.BLEND);
     gl.blendFunc(WEBGL.SRC_ALPHA, WEBGL.ONE_MINUS_SRC_ALPHA);
     FitsShader.initialized = true;
 };
 
-FitsShader.use = function (renderContext, vertex, index, texture, opacity, noDepth, centerWorld, smooth=false) {
+FitsShader.begin = function (renderContext, opacity, noDepth, fitsProperties, smooth=true) {
+    var gl = renderContext.gl;
+    if (!gl) return;
+
+    if (!FitsShader.initialized) {
+        FitsShader.init(renderContext);
+    }
+    gl.useProgram(FitsShader._prog);
+    FitsShader._smooth = smooth;
+
+    ColorMapContainer.bindColorMapTexture(gl, fitsProperties.colorMapName);
+
+    gl.activeTexture(WEBGL.TEXTURE0);
+
+    var mvMat = Matrix3d.multiplyMatrix(renderContext.get_world(), renderContext.get_view());
+    FitsShader._WVP = Matrix3d.multiplyMatrix(mvMat, renderContext.get_projection());
+    gl.uniform1f(FitsShader.opacityLoc, opacity);
+    gl.uniformMatrix4fv(FitsShader.mvMatLoc, false, mvMat.floatArray());
+    gl.uniformMatrix4fv(FitsShader.projMatLoc, false, renderContext.get_projection().floatArray());
+
+    gl.uniform1f(FitsShader.blank, fitsProperties.blankValue);
+    gl.uniform1f(FitsShader.bzero, fitsProperties.bZero);
+    gl.uniform1f(FitsShader.bscale, fitsProperties.bScale);
+    gl.uniform1f(FitsShader.minLoc, fitsProperties.lowerCut);
+    gl.uniform1f(FitsShader.maxLoc, fitsProperties.upperCut);
+    gl.uniform1i(FitsShader.transparentBlackLoc, fitsProperties.transparentBlack);
+    gl.uniform1i(FitsShader.containsBlanksLoc, fitsProperties.containsBlanks);
+    gl.uniform1i(FitsShader.scalingLocation, fitsProperties.scaleType);
+
+    disableVertexAttribArrays(gl);
+    gl.enableVertexAttribArray(FitsShader.vertLoc);
+    gl.enableVertexAttribArray(FitsShader.textureLoc);
+
+    gl.enable(WEBGL.BLEND);
+    if (renderContext.space || noDepth) {
+        gl.disable(WEBGL.DEPTH_TEST);
+    } else {
+        gl.enable(WEBGL.DEPTH_TEST);
+    }
+    if (noDepth) {
+        gl.blendFunc(WEBGL.SRC_ALPHA, WEBGL.ONE);
+    } else {
+        gl.blendFunc(WEBGL.SRC_ALPHA, WEBGL.ONE_MINUS_SRC_ALPHA);
+    }
+      
+};
+
+FitsShader.bindTile = function (renderContext, vertexBuffer, texture, centerWorld) {
+    var gl = renderContext.gl;
+    if (!gl) return;
+
     if (texture == null) {
         texture = Texture.getEmpty();
     }
-    var gl = renderContext.gl;
-    if (gl != null) {
-        if (!FitsShader.initialized) {
-            FitsShader.init(renderContext);
-        }
-        gl.useProgram(FitsShader._prog);
-        var mvMat = Matrix3d.multiplyMatrix(renderContext.get_world(), renderContext.get_view());
-        gl.uniform1f(FitsShader.opacityLoc, opacity);
-        gl.uniformMatrix4fv(FitsShader.mvMatLoc, false, mvMat.floatArray());
-        gl.uniformMatrix4fv(FitsShader.projMatLoc, false, renderContext.get_projection().floatArray());
+    gl.bindTexture(WEBGL.TEXTURE_2D, texture);
 
-        // "This would be clearer by making the 'centerWorld' parameter optional. Unfortunately, that's not allowed in C# 2.0"
-        if (centerWorld.lengthSq() > 0.001) {
-            var wvp = Matrix3d.multiplyMatrix(mvMat, renderContext.get_projection());
-            var centerScreen = wvp.transform(centerWorld);
-            gl.uniform3f(FitsShader.centerScreenLoc, centerScreen.x, centerScreen.y, centerScreen.z);
-        } else {
-            gl.uniform3f(FitsShader.centerScreenLoc, 0, 0, 0);
-        }
+    // "This would be clearer by making the 'centerWorld' parameter optional. Unfortunately, that's not allowed in C# 2.0"
+    if (centerWorld.lengthSq() > 0.001) {
+        var centerScreen = FitsShader._WVP.transform(centerWorld);
+        gl.uniform3f(FitsShader.centerScreenLoc, centerScreen.x, centerScreen.y, centerScreen.z);
+    } else {
+        gl.uniform3f(FitsShader.centerScreenLoc, 0, 0, 0);
+    }
 
-        gl.uniform1i(FitsShader.sampLoc, 0);
-        gl.uniform1i(FitsShader.colorLoc, 1);
-        gl.uniform1f(FitsShader.blank, FitsShader.blankValue);
-        gl.uniform1f(FitsShader.bzero, FitsShader.bZero);
-        gl.uniform1f(FitsShader.bscale, FitsShader.bScale);
-        gl.uniform1f(FitsShader.minLoc, FitsShader.min);
-        gl.uniform1f(FitsShader.maxLoc, FitsShader.max);
-        gl.uniform1i(FitsShader.transparentBlackLoc, FitsShader.transparentBlack);
-        gl.uniform1i(FitsShader.containsBlanksLoc, FitsShader.containsBlanks);
-        gl.uniform1i(FitsShader.scalingLocation, FitsShader.scaleType);
-        if (renderContext.space || noDepth) {
-            gl.disable(WEBGL.DEPTH_TEST);
-        } else {
-            gl.enable(WEBGL.DEPTH_TEST);
-        }
-        disableVertexAttribArrays(gl);
-        gl.bindBuffer(WEBGL.ARRAY_BUFFER, vertex);
-        gl.enableVertexAttribArray(FitsShader.vertLoc);
-        gl.enableVertexAttribArray(FitsShader.textureLoc);
-        gl.vertexAttribPointer(FitsShader.vertLoc, 3, WEBGL.FLOAT, false, 20, 0);
-        gl.vertexAttribPointer(FitsShader.textureLoc, 2, WEBGL.FLOAT, false, 20, 12);
-        gl.activeTexture(WEBGL.TEXTURE0);
-        gl.bindTexture(WEBGL.TEXTURE_2D, texture);
-        gl.bindBuffer(WEBGL.ELEMENT_ARRAY_BUFFER, index);
-        var filter = renderContext._floatLinear && smooth ? WEBGL.LINEAR : WEBGL.NEAREST;
+    gl.bindBuffer(WEBGL.ARRAY_BUFFER, vertexBuffer);
+    if (texture._fitsSmooth != FitsShader._smooth) {
+        var filter = renderContext._floatLinear && FitsShader._smooth ? WEBGL.LINEAR : WEBGL.NEAREST;
         gl.texParameteri(WEBGL.TEXTURE_2D, WEBGL.TEXTURE_MIN_FILTER, filter);
         gl.texParameteri(WEBGL.TEXTURE_2D, WEBGL.TEXTURE_MAG_FILTER, filter);
-        gl.enable(WEBGL.BLEND);
-        if (noDepth) {
-            gl.blendFunc(WEBGL.SRC_ALPHA, WEBGL.ONE);
-        } else {
-            gl.blendFunc(WEBGL.SRC_ALPHA, WEBGL.ONE_MINUS_SRC_ALPHA);
-        }
+        texture._fitsSmooth = FitsShader._smooth;
+    }
+    gl.vertexAttribPointer(FitsShader.vertLoc, 3, WEBGL.FLOAT, false, 20, 0);
+    gl.vertexAttribPointer(FitsShader.textureLoc, 2, WEBGL.FLOAT, false, 20, 12);
+};
+
+FitsShader.drawPart = function (renderContext, indexBuffer, indexCount) {
+    var gl = renderContext.gl;
+    if (!gl) return;
+
+    gl.bindBuffer(WEBGL.ELEMENT_ARRAY_BUFFER, indexBuffer);
+    gl.drawElements(WEBGL.TRIANGLES, indexCount, WEBGL.UNSIGNED_SHORT, 0);
+};
+
+FitsShader.use = function (renderContext, vertex, index, texture, opacity, noDepth, centerWorld, smooth=false) {
+    var fitsProperties = {
+        lowerCut: FitsShader.min,
+        upperCut: FitsShader.max,
+        containsBlanks: FitsShader.containsBlanks,
+        blankValue: FitsShader.blankValue,
+        bZero: FitsShader.bZero,
+        bScale: FitsShader.bScale,
+        scaleType: FitsShader.scaleType,
+        transparentBlack: FitsShader.transparentBlack
+    };
+    FitsShader.begin(renderContext, opacity, noDepth, fitsProperties, smooth);
+    FitsShader.bindTile(renderContext, vertex, texture, centerWorld);
+    if (index != null && renderContext.gl != null) {
+        renderContext.gl.bindBuffer(WEBGL.ELEMENT_ARRAY_BUFFER, index);
     }
 };
 
