@@ -434,6 +434,7 @@ var Tile$ = {
         }
         Tile.tilesInView++;
         this.accomidation = this._computeAccomidation();
+        TileShader.bindTile(renderContext, this._vertexBuffer, this.texture2d, this.globalCenter);
         for (var i = 0; i < 4; i++) {
             if (this.renderChildPart[i].get_targetState()) {
                 this.renderPart(renderContext, i, (opacity / 100), false, smooth);
@@ -510,9 +511,8 @@ var Tile$ = {
                 FitsShader.use(renderContext, this._vertexBuffer, this.getIndexBuffer(part, this.accomidation), this.texture2d, opacity, false, this.globalCenter, smooth);
             }
             else {
-                TileShader.use(renderContext, this._vertexBuffer, this.getIndexBuffer(part, this.accomidation), this.texture2d, opacity, false, this.globalCenter, smooth);
+                TileShader.drawPart(renderContext, this.getIndexBuffer(part, this.accomidation), this.triangleCount * 3);
             }
-            renderContext.gl.drawElements(WEBGL.TRIANGLES, this.triangleCount * 3, WEBGL.UNSIGNED_SHORT, 0);
         }
     },
 
