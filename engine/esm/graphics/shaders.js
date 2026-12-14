@@ -501,14 +501,14 @@ function timeSeriesPointVertexShaderText(needGLVersion2, quads) {
     }
 
     var outBlock = quads ?
-        "gl_PointSize = max(minSize, (lSize * ( aPointSize ) / dist));" :
         `\
         float sideLength = max(minSize, (lSize * ( aPointSize ) / dist));
         vec2 offset = 2.0 * sideLength * vec2((aTextureCoord.x - 0.5) / viewportWidth, (0.5 - aTextureCoord.y) / viewportHeight);
         gl_Position = position + vec4(offset * position.w, 0.0, 0.0);
 
         vTextureCoord = aTextureCoord;
-        `;
+        ` :
+        "gl_PointSize = max(minSize, (lSize * ( aPointSize ) / dist));";
 
     var main = `
       void main(void)
