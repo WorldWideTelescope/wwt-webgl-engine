@@ -14,7 +14,9 @@ import {
 } from "./render_globals.js";
 import { Vector3d, Matrix3d, ConvexHull, PositionTexture } from "./double3d.js";
 import { DistanceCalc } from "./util.js";
+import { FitsShader, TileShader } from "./graphics/shaders.js";
 import { WEBGL } from "./graphics/webgl_constants.js";
+import { usesFitsShader } from "./graphics/webgl_utils.js";
 import { Coordinates } from "./coordinates.js";
 import { Fxyf } from "./fxyf.js";
 import { WebFile } from "./web_file.js";
@@ -318,6 +320,8 @@ var HealpixTile$ = {
             return true;
         }
         Tile.tilesInView++;
+        var shader = usesFitsShader(this.dataset) ? FitsShader : TileShader;
+        shader.bindTile(renderContext, this._vertexBuffer, this.texture2d, this.globalCenter);
         for (var i = 0; i < 4; i++) {
             if (this.renderChildPart[i].get_targetState()) {
                 this.renderPart(renderContext, i, opacity / 100, false, smooth);
