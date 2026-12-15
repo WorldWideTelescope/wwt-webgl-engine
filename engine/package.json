@@ -34,7 +34,7 @@
   ],
   "homepage": "https://worldwidetelescope.org/home/",
   "internalDepVersions": {
-    "@wwtelescope/engine-types": "thiscommit:2026-10-09:wM9Ov3O"
+    "@wwtelescope/engine-types": "thiscommit:2026-12-15:LTL2jeS"
   },
   "keywords": [
     "WorldWide Telescope"
