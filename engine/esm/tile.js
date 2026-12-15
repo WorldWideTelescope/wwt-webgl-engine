@@ -500,7 +500,6 @@ var Tile$ = {
             }
         } else {
             var shader = usesFitsShader(this.dataset) ? FitsShader : TileShader;
-shader.bindTile(renderContext, this._vertexBuffer, this.texture2d, this.globalCenter);
             shader.drawPart(renderContext, this.getIndexBuffer(part, this.accomidation), this.triangleCount * 3);
         }
     },
