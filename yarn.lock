@@ -2191,7 +2191,7 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@wwtelescope/engine-types@workspace:*, @wwtelescope/engine-types@workspace:>=0.10.0, @wwtelescope/engine-types@workspace:>=0.3.0, @wwtelescope/engine-types@workspace:>=0.6.1, @wwtelescope/engine-types@workspace:engine-types":
+"@wwtelescope/engine-types@workspace:*, @wwtelescope/engine-types@workspace:>=0.10.0, @wwtelescope/engine-types@workspace:>=0.11.0, @wwtelescope/engine-types@workspace:>=0.3.0, @wwtelescope/engine-types@workspace:>=0.6.1, @wwtelescope/engine-types@workspace:engine-types":
   version: 0.0.0-use.local
   resolution: "@wwtelescope/engine-types@workspace:engine-types"
   dependencies:
@@ -2210,7 +2210,7 @@ __metadata:
   dependencies:
     "@typescript-eslint/eslint-plugin": ^5.38.1
     "@typescript-eslint/parser": ^5.38.1
-    "@wwtelescope/engine-types": "workspace:>=0.10.0"
+    "@wwtelescope/engine-types": "workspace:>=0.11.0"
     chai: ^4.2.0
     eslint: ^8.24.0
     mocha: ^10

@@ -1,3 +1,13 @@
+# @wwtelescope/engine 7.43.0 (2026-12-15)
+
+- Fix an additional issue related to no-zoom slew moves (#501, @Carifio24).
+- Add additional plot modes for rendering spreadhseet layers using filled polygons.
+  These polygons are in the same style as the filled circle markers. These polyongs also
+  respect the border property used for the filled circle. The new plot modes are for
+  triangles, squares, and hexagons, but the new shaders can be used for any regular
+  n-gon (#484, @Carifio24).
+
+
 # @wwtelescope/engine 7.42.2 (2026-12-10)
 
 - Don't check which URL to use for an imageset when creating a `Place` from XML (#500, @Carifio24).

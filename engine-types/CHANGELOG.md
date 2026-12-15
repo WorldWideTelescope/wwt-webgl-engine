@@ -1,3 +1,8 @@
+# @wwtelescope/engine-types 0.11.0 (2026-12-15)
+
+- Add filled triangle, square, and hexagon plot types (#484, @Carifio24).
+
+
 # @wwtelescope/engine-types 0.10.0 (2026-10-09)
 
 - Add options for smooth rendering of background/foreground imagesets to 
