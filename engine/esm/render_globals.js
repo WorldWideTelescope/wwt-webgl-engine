@@ -93,3 +93,9 @@ export var globalRenderContext = null;
 export function set_globalRenderContext(value) {
     globalRenderContext = value;
 }
+
+export var globalDepthMask = true;
+
+export function set_globalDepthMask(value) {
+    globalDepthMask = value;
+}
