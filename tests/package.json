@@ -8,17 +8,21 @@
     "@types/jsdom": "^21.1.0",
     "axios": "^1.20",
     "browserstack-local": "^1.5.13",
-    "jsdom": "^21.1.0"
+    "jsdom": "^21.1.0",
+    "remove": "^0.1.5",
+    "yarn": "^1.22.22"
   },
   "description": "Tests for the WorldWide Telescope engine and apps.",
   "devDependencies": {
-    "@types/nightwatch": "^2.3.12",
-    "chromedriver": "^119.0.1",
-    "edgedriver": "^4.17134.1",
-    "geckodriver": "^2.0.3",
-    "nightwatch": "^1.7.13",
+    "@nightwatch/browserstack": "^3.11.8",
+    "@types/node": "22.9.3",
+    "nightwatch": "^3.16",
     "rimraf": "^3",
-    "typescript": "~4.8.4"
+    "ts-node": "^10.9.2",
+    "typescript": "~4.9"
+  },
+  "installConfig": {
+    "hoistingLimits": "workspaces"
   },
   "homepage": "https://worldwidetelescope.org/home/",
   "keywords": [
@@ -28,10 +32,11 @@
   "name": "@wwtelescope/tests",
   "repository": "github:WorldWideTelescope/wwt-webgl-engine",
   "scripts": {
-    "build": "tsc",
+    "build": "tsc --noEmit",
     "clean": "rimraf dist tests_output *.log",
-    "local": "nightwatch -c dist/local.conf.js",
-    "bs-local": "node scripts/bslocal.runner.js -c dist/bslocal.conf.js"
+    "bs-local": "BROWSERSTACK_LOCAL=true nightwatch -c nightwatch.conf.cts",
+    "local": "nightwatch -c nightwatch.conf.cts"
   },
+  "type": "module",
   "version": "0.0.0-dev.0"
 }

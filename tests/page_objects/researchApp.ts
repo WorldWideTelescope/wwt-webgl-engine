@@ -5,6 +5,12 @@ import {
   parseXMLFromUrl
 } from "../utils";
 
+const researchAppProps = {
+  title: "WorldWide Telescope",
+  builtinUrl: "https://web.wwtassets.org/engine/assets/builtin-image-sets.wtml",
+  hipsUrl: "http://www.worldwidetelescope.org/wwtweb/catalog.aspx?W=hips",
+} as const;
+
 const researchAppCommands = {
   waitForReady(this: EnhancedPageObject): EnhancedPageObject {
     return this
@@ -17,12 +23,13 @@ const researchAppCommands = {
       const items = [...doc.querySelectorAll("ImageSet")];
       return items
         .map(item => item.attributes)
-        //@ts-ignore
+        // @ts-expect-error These fields will exist on the attributes
         .filter(attr => attr.FileType.nodeValue != 'tsv' && attr.DataSetType.nodeValue == 'Sky')
         .length;
     };
-    const hipsProm = parseXMLFromUrl(this.props.builtinUrl).then(docHandler);
-    const builtinProm = parseXMLFromUrl(this.props.hipsUrl).then(docHandler);
+    const props = this.props as typeof researchAppProps;
+    const hipsProm = parseXMLFromUrl(props.builtinUrl).then(docHandler);
+    const builtinProm = parseXMLFromUrl(props.hipsUrl).then(docHandler);
     return Promise.all([hipsProm, builtinProm]).then(values => {
       const reducer = (prev: number, curr: number): number => prev + curr;
       return values.reduce(reducer);
@@ -30,19 +37,14 @@ const researchAppCommands = {
   },
 
   async hipsCount(this: PageObjectModel): Promise<number> {
-    return parseXMLFromUrl(this.props.hipsUrl)
+    const props = this.props as typeof researchAppProps;
+    return parseXMLFromUrl(props.hipsUrl)
       .then(doc => {
         const items = [...doc.querySelectorAll("ImageSet")];
-        //@ts-ignore
+        // @ts-expect-error `item.attributes` will have `FileType`
         return items.filter(item => item.attributes.FileType.nodeValue == 'tsv').length;
       });
   }
-};
-
-const researchAppProps = {
-  title: "WorldWide Telescope",
-  builtinUrl: "https://web.wwtassets.org/engine/assets/builtin-image-sets.wtml",
-  hipsUrl: "http://www.worldwidetelescope.org/wwtweb/catalog.aspx?W=hips",
 };
 
 const researchAppElements = {
@@ -82,68 +84,32 @@ const researchAppElements = {
 };
 
 const displayPanel = {
+  selector: "#display-panel",
   commands: {},
   sections: {},
   elements: {
-    coordinateDisplay: {
-      selector: "#overlays > p"
-    },
-    catalogsContainer: {
-      selector: "#  "
-    },
-    catalogsHeader: {
-      selector: "#spreadsheets-container .display-section-header"
-    },
-    sourcesContainer: {
-      selector: "#sources-container"
-    },
-    sourcesHeader: {
-      selector: "#sources-container .display-section-header"
-    },
+    coordinateDisplay: "#overlays > p",
+    catalogsContainer: "#  ",
+    catalogsHeader: "#spreadsheets-container .display-section-header",
+    sourcesContainer: "#sources-container",
+    sourcesHeader: "#sources-container .display-section-header",
     // We need to specify the catalog container id
     // in case other Vue components use the inner selectors
     // i.e., the source components have a similar structure
     // with some of the same IDs
-    catalogItem: {
-      selector: "#spreadsheets-container #root-container"
-    },
-    catalogMainContainer: {
-      selector: "#spreadsheets-container #main-container"
-    },
-    catalogDetailContainer: {
-      selector: "#spreadsheets-container .detail-container"
-    },
-    catalogTitle: {
-      selector: "#spreadsheets-container #name-label"
-    },
-    catalogVisibilityButton: {
-      selector: "#spreadsheets-container .fa-eye"
-    },
-    catalogDeleteButton: {
-      selector: "#spreadsheets-container .fa-xmark"
-    },
-    imageryItem: {
-      selector: "#imagery-container #root-container"
-    },
-    imageryMainContainer: {
-      selector: "#imagery-container #main-container"
-    },
-    imageryDetailContainer: {
-      selector: "#imagery-container .detail-container"
-    },
-    imageryTitle: {
-      selector: "#imagery-container #name-label"
-    },
-    imageryGotoButton: {
-      selector: "#imagery-container .fa-location-dot"
-    },
-    imageryVisibilityButton: {
-      selector: "#imagery-container .fa-eye"
-    },
-    imageryDeleteButton: {
-      selector: "#imagery-container .fa-xmark"
-    },
-
+    catalogItem: "#spreadsheets-container #root-container",
+    catalogMainContainer: "#spreadsheets-container #main-container",
+    catalogDetailContainer: "#spreadsheets-container .detail-container",
+    catalogTitle: "#spreadsheets-container #name-label",
+    catalogVisibilityButton: "#spreadsheets-container .fa-eye",
+    catalogDeleteButton: "#spreadsheets-container .fa-xmark",
+    imageryItem: "#imagery-container #root-container",
+    imageryMainContainer: "#imagery-container #main-container",
+    imageryDetailContainer: "#imagery-container .detail-container",
+    imageryTitle: "#imagery-container #name-label",
+    imageryGotoButton: "#imagery-container .fa-location-dot",
+    imageryVisibilityButton: "#imagery-container .fa-eye",
+    imageryDeleteButton: "#imagery-container .fa-xmark",
   },
   props: {
     initialCoordinateText: "17:45:35 -28:53:59",
@@ -155,21 +121,11 @@ const controls = {
   commands: {},
   sections: {},
   elements: {
-    controlItem: {
-      selector: "#controls > li"
-    },
-    toolChooser: {
-      selector: "li .fa-sliders"
-    },
-    zoomIn: {
-      selector: "li .fa-magnifying-glass-plus"
-    },
-    zoomOut: {
-      selector: "li .fa-magnifying-glass-minus"
-    },
-    fullScreen: {
-      selector: "li .fa-expand"
-    }
+    controlItem: "#controls > li",
+    toolChooser: "li .fa-sliders",
+    zoomIn: "li .fa-magnifying-glass-plus",
+    zoomOut: "li .fa-magnifying-glass-minus",
+    fullScreen: "li .fa-expand",
   },
   props: {
     controlItemCount: 4
@@ -257,10 +213,7 @@ const tools = {
 }
 
 const researchAppSections = {
-  displayPanel: {
-    selector: "#display-panel",
-    ...displayPanel
-  },
+  displayPanel,
   controls: {
     selector: "#controls",
     ...controls
@@ -271,23 +224,28 @@ const researchAppSections = {
   }
 } as const;
 
-const researchAppPage: PageObjectModel = {
+const researchAppPage = {
   url: "http://localhost:8080",
   commands: [researchAppCommands],
   props: researchAppProps,
   elements: researchAppElements,
-  sections: researchAppSections
-} as const;
+  sections: researchAppSections,
+} satisfies PageObjectModel;
 
 export default researchAppPage;
 
-export type ResearchAppPage = EnhancedPageObject<typeof researchAppCommands,
-  typeof researchAppElements,
-  typeof researchAppSections> &
+type ResearchAppCommands = typeof researchAppCommands;
+type ResearchAppElements = typeof researchAppElements;
+export type ResearchAppSections = Readonly<{
+  [key in Section]: EnhancedSectionInstance<SectionInfo<key>>
+}>;
+
+export type ResearchAppPage = EnhancedPageObject<
+  ResearchAppCommands,
+  ResearchAppElements,
+  ResearchAppSections> &
 { props: typeof researchAppProps };
 
 type Section = keyof typeof researchAppSections;
 type SectionInfo<T extends Section> = typeof researchAppSections[T];
-export type ResearchAppSections = {
-  [key in Section]: EnhancedSectionInstance<SectionInfo<key>>
-};
+

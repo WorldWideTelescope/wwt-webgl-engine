@@ -212,8 +212,9 @@ var ViewMoverSlew$ = {
             }
             elapsedSeconds -= this._downTargetTime;
             // Interpolate log from toTop and to
-            var alpha = elapsedSeconds / (this._toTargetTime - this._downTargetTime);
-            if (alpha > 1) {
+            var timeSpan = this._toTargetTime - this._downTargetTime;
+            var alpha = timeSpan > 0 ? elapsedSeconds / timeSpan : 1;
+            if (alpha >= 1) {
                 alpha = 1;
                 this._complete = true;
                 return this._to.copy();
