@@ -10,7 +10,7 @@ import { globalWWTControl, makeNewHipsProperties } from "./data_globals.js";
 import { set_tileDemEnabled, set_tileUvMultiple, tileCacheGetTile } from "./render_globals.js";
 import { Util } from "./baseutil.js";
 import { WEBGL } from "./graphics/webgl_constants.js";
-import { TileShader } from "./graphics/shaders.js";
+import { FitsShader, TileShader } from "./graphics/shaders.js";
 import { CameraParameters } from "./camera_parameters.js";
 import { Colors } from "./color.js";
 import { Coordinates } from "./coordinates.js";
@@ -21,6 +21,7 @@ import { Settings } from "./settings.js";
 import { SpaceTimeController } from "./space_time_controller.js";
 import { CatalogSpreadSheetLayer } from "./layers/spreadsheet_layer.js";
 import { LayerManager } from "./layers/layer_manager.js";
+import { usesFitsShader } from "./graphics/webgl_utils.js";
 
 
 // wwtlib.InViewReturnMessage
@@ -420,6 +421,12 @@ var RenderContext$ = {
     drawImageSet: function (imageset, opacity, smooth=true) {
         var maxX = RenderContext.getTilesXForLevel(imageset, imageset.get_baseLevel());
         var maxY = RenderContext.getTilesYForLevel(imageset, imageset.get_baseLevel());
+        var usesFits = usesFitsShader(imageset);
+        if (usesFits) {
+            FitsShader.begin(this, opacity / 100, false, imageset.get_fitsProperties(), smooth);
+        } else {
+            TileShader.begin(this, opacity / 100, false, smooth);
+        }
         for (var x = 0; x < maxX; x++) {
             for (var y = 0; y < maxY; y++) {
                 var tile = tileCacheGetTile(imageset.get_baseLevel(), x, y, imageset, null);

@@ -25,9 +25,9 @@ import { FitsShader, TileShader } from "./graphics/shaders.js";
 import { getTileKey } from "./util.js";
 import { BlendState } from "./blend_state.js";
 import { URLHelpers } from "./url_helpers.js";
-import { ColorMapContainer } from "./layers/color_map_container.js";
 import { FitsImageJs } from "./layers/fits_image_js.js";
 import { FitsImageTile } from "./layers/fits_image_tile.js";
+import { usesFitsShader } from "./graphics/webgl_utils.js";
 
 
 // wwtlib.Tile
@@ -434,6 +434,8 @@ var Tile$ = {
         }
         Tile.tilesInView++;
         this.accomidation = this._computeAccomidation();
+        var shader = usesFitsShader(this.dataset) ? FitsShader : TileShader;
+        shader.bindTile(renderContext, this._vertexBuffer, this.texture2d, this.globalCenter);
         for (var i = 0; i < 4; i++) {
             if (this.renderChildPart[i].get_targetState()) {
                 this.renderPart(renderContext, i, (opacity / 100), false, smooth);
@@ -497,22 +499,8 @@ var Tile$ = {
                 tri.draw(renderContext.device, renderContext.WVP);
             }
         } else {
-            if (useGlVersion2 && this.fitsImage != null) {
-                ColorMapContainer.bindColorMapTexture(tilePrepDevice, this.dataset.get_fitsProperties().colorMapName);
-                FitsShader.min = this.dataset.get_fitsProperties().lowerCut;
-                FitsShader.max = this.dataset.get_fitsProperties().upperCut;
-                FitsShader.containsBlanks = this.dataset.get_fitsProperties().containsBlanks;
-                FitsShader.blankValue = this.dataset.get_fitsProperties().blankValue;
-                FitsShader.bZero = this.dataset.get_fitsProperties().bZero;
-                FitsShader.bScale = this.dataset.get_fitsProperties().bScale;
-                FitsShader.scaleType = this.dataset.get_fitsProperties().scaleType;
-                FitsShader.transparentBlack = this.dataset.get_fitsProperties().transparentBlack;
-                FitsShader.use(renderContext, this._vertexBuffer, this.getIndexBuffer(part, this.accomidation), this.texture2d, opacity, false, this.globalCenter, smooth);
-            }
-            else {
-                TileShader.use(renderContext, this._vertexBuffer, this.getIndexBuffer(part, this.accomidation), this.texture2d, opacity, false, this.globalCenter, smooth);
-            }
-            renderContext.gl.drawElements(WEBGL.TRIANGLES, this.triangleCount * 3, WEBGL.UNSIGNED_SHORT, 0);
+            var shader = usesFitsShader(this.dataset) ? FitsShader : TileShader;
+            shader.drawPart(renderContext, this.getIndexBuffer(part, this.accomidation), this.triangleCount * 3);
         }
     },
 
