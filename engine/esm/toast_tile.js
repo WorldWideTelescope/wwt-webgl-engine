@@ -76,6 +76,84 @@ var ToastTile$ = {
         this.calcSphere();
     },
 
+    // The bounds above lie on the reference sphere. Over low ground (the floor
+    // of Tycho is ~3.2 km below the Moon's datum) a zoomed-in eye is below
+    // that sphere, and a deep tile's bounding sphere (Kaguya's level 12 is
+    // ~1.7 km across) ends up behind the camera: every child fails the frustum
+    // test, so the parent draws nothing there either and the view goes blank.
+    // Once the parent's height grid exists (draw3D below builds it before the
+    // children are tested), move the bounds to this tile's quadrant of it.
+    draw3D: function (renderContext, opacity, smooth) {
+        // Build the height grid before the children are tested, not after:
+        // if they're all culled, Tile.draw3D returns before it makes this
+        // tile's geometry, and the grid would never exist.
+        if (this.demTile && this.readyToRender && !this.errored && !this.geometryCreated) {
+            this.createGeometry(renderContext);
+        }
+        return Tile.prototype.draw3D.call(this, renderContext, opacity, smooth);
+    },
+
+    isTileInFrustum: function (frustum) {
+        if (!this._demBoundsFitted) {
+            this._fitBoundsToParentDem();
+        }
+        return Tile.prototype.isTileInFrustum.call(this, frustum);
+    },
+
+    _fitBoundsToParentDem: function () {
+        var parent = ss.safeCast(this.parent, ToastTile);
+        if (parent == null || parent.demArray == null) {
+            return;
+        }
+
+        // The same quadrant createDemFromParent samples.
+        var offsetX = (((this.tileX % 2) === 1) ? 8 : 0);
+        var offsetY = ((!(this.tileY % 2)) ? 8 : 0);
+        var lo = Infinity;
+        var hi = -Infinity;
+        var total = 0;
+        for (var y = offsetY; y <= offsetY + 8; y++) {
+            for (var x = offsetX; x <= offsetX + 8; x++) {
+                var h = parent._getDemSample$1(x, y);
+                if (typeof h !== 'number' || !isFinite(h)) {
+                    return;
+                }
+                lo = Math.min(lo, h);
+                hi = Math.max(hi, h);
+                total += h;
+            }
+        }
+        var mean = total / 81;
+        // The parent's grid is coarser than this tile's own: leave room for
+        // relief between its samples.
+        var pad = (hi - lo) * 0.25;
+        lo -= pad;
+        hi += pad;
+
+        var radius = this.get__demScaleFactor();
+        var lift = function (p, altitude) {
+            var s = (1 + altitude / radius) / p.length();
+            return Vector3d.create(p.x * s, p.y * s, p.z * s);
+        };
+        var corners = [this.topLeft, this.topRight, this.bottomLeft, this.bottomRight];
+        // Corners at both height limits, and the middle at the top one (the
+        // surface bulges above the chord between corners).
+        var points = [lift(this.sphereCenter, hi)];
+        for (var i = 0; i < 4; i++) {
+            points.push(lift(corners[i], lo));
+            points.push(lift(corners[i], hi));
+        }
+        var result = ConvexHull.findEnclosingSphere(points);
+        this.sphereCenter = result.center;
+        this.sphereRadius = result.radius;
+        // isTileBigEnough projects these.
+        this.topLeft = lift(this.topLeft, mean);
+        this.topRight = lift(this.topRight, mean);
+        this.bottomLeft = lift(this.bottomLeft, mean);
+        this.bottomRight = lift(this.bottomRight, mean);
+        this._demBoundsFitted = true;
+    },
+
     getIndexBuffer: function (index, accomidation) {
         if (!this.level) {
             return ToastTile.rootIndexBuffer[index];
