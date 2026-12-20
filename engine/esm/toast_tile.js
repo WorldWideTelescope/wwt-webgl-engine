@@ -551,9 +551,19 @@ var ToastTile$ = {
         return this.demArray[(16 - yc) * 17 + xc];
     },
 
+    // Build this tile's DEM from its parent's when the server has none for
+    // this level (e.g. WWT's Moon DEM stops at level 10 while Kaguya imagery
+    // goes to 12). The C# original halves grid indices with integer division;
+    // ported as `xx1 / 2` it gave x.5 indices for odd columns, so half the
+    // heights were undefined and their vertices NaN (holes in the terrain).
     createDemFromParent: function () {
         var parent = ss.safeCast(this.parent, ToastTile);
-        if (parent == null) {
+        if (parent == null || parent.demArray == null) {
+            return false;
+        }
+        var xIndex = this.backslash ? ToastTile._backslashXIndex$1 : ToastTile._slashXIndex$1;
+        var yIndex = this.backslash ? ToastTile._backslashYIndex$1 : ToastTile._slashYIndex$1;
+        if (xIndex == null || yIndex == null) {
             return false;
         }
         var offsetX = (((this.tileX % 2) === 1) ? 8 : 0);
@@ -564,11 +574,13 @@ var ToastTile$ = {
         for (var yy1 = 0; yy1 < 17; yy1 += 2) {
             var copy = true;
             for (var xx1 = 0; xx1 < 17; xx1++) {
+                var px = (xx1 >> 1) + offsetX;
+                var py = (yy1 >> 1) + offsetY;
                 if (copy) {
-                    this.demArray[(16 - yy1) * 17 + xx1] = parent._getDemSample$1((xx1 / 2) + offsetX, (yy1 / 2) + offsetY);
+                    this.demArray[(16 - yy1) * 17 + xx1] = parent._getDemSample$1(px, py);
                 }
                 else {
-                    this.demArray[(16 - yy1) * 17 + xx1] = ((parent._getDemSample$1((xx1 / 2) + offsetX, (yy1 / 2) + offsetY) + parent._getDemSample$1(((xx1 / 2) + offsetX) + 1, (yy1 / 2) + offsetY)) / 2);
+                    this.demArray[(16 - yy1) * 17 + xx1] = ((parent._getDemSample$1(px, py) + parent._getDemSample$1(px + 1, py)) / 2);
                 }
                 copy = !copy;
             }
@@ -581,15 +593,14 @@ var ToastTile$ = {
             }
         }
 
-        // Convert the dem array back to the arranged DEM list thu slash/backslash mapping tables
-        this.demData = new Array(this.demSize);
-        for (var i = 0; i < this.demSize; i++) {
-            if (this.backslash) {
-                this.demData[i] = this.demArray[ToastTile._backslashXIndex$1[i] + ToastTile._backslashYIndex$1[i] * 17];
-            }
-            else {
-                this.demData[i] = this.demArray[ToastTile._slashXIndex$1[i] + ToastTile._slashYIndex$1[i] * 17];
-            }
+        // Convert the dem array back to the arranged DEM list thu slash/backslash mapping tables.
+        // One entry per mesh vertex: size it by the tables, not demSize, which
+        // still holds the 33×33 default when this runs.
+        var count = xIndex.length;
+        this.demData = new Array(count);
+        this.demAverage = 0;
+        for (var i = 0; i < count; i++) {
+            this.demData[i] = this.demArray[xIndex[i] + yIndex[i] * 17];
             this.demAverage += this.demData[i];
         }
 
