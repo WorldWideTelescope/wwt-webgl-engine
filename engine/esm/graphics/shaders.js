@@ -501,8 +501,7 @@ registerType("LineShaderNormalDates2D", [LineShaderNormalDates2D, LineShaderNorm
 function timeSeriesPointVertexShaderText(needGLVersion2, quads) {
   var keywords = shaderKeywords(needGLVersion2);
 
-  var inDeclarations = `\
-      ${keywords.versionDeclaration}
+    var inDeclarations = `\
       ${keywords.vertexIn} vec3 aVertexPosition;
       ${keywords.vertexIn} vec4 aVertexColor;
       ${keywords.vertexIn} vec2 aTime;
@@ -522,30 +521,33 @@ function timeSeriesPointVertexShaderText(needGLVersion2, quads) {
   var outDeclarations = `${keywords.vertexOut} lowp vec4 vColor;`
 
   if (quads) {
-    inDeclarations += `\
+      inDeclarations += `\
           ${keywords.vertexIn} vec2 aTextureCoord;
           uniform float viewportHeight;
           uniform float viewportWidth;
         `;
-    outDeclarations += `\n${keywords.vertexOut} vec2 vTextureCoord`;
+      outDeclarations += `\n${keywords.vertexOut} vec2 vTextureCoord;`;
   }
 
   var outBlock = quads ?
     `\
         float sideLength = max(minSize, (lSize * ( aPointSize ) / dist));
+        vec4 position = uPMatrix * uMVMatrix * vec4(aVertexPosition, 1.0);
         vec2 offset = 2.0 * sideLength * vec2((aTextureCoord.x - 0.5) / viewportWidth, (0.5 - aTextureCoord.y) / viewportHeight);
         gl_Position = position + vec4(offset * position.w, 0.0, 0.0);
 
         vTextureCoord = aTextureCoord;
         ` :
-    "gl_PointSize = max(minSize, (lSize * ( aPointSize ) / dist));";
+        `\
+        gl_Position = uPMatrix * uMVMatrix * vec4(aVertexPosition, 1.0);
+        gl_PointSize = max(minSize, (lSize * ( aPointSize ) / dist));
+        `;
 
   var main = `
       void main(void)
       {
-          float dotCam = dot( normalize(cameraPosition-aVertexPosition), normalize(aVertexPosition));
+          float dotCam = dot(normalize(cameraPosition-aVertexPosition), normalize(aVertexPosition));
           float dist = distance(aVertexPosition, cameraPosition);
-          gl_Position = uPMatrix * uMVMatrix * vec4(aVertexPosition, 1.0);
           float dAlpha = aShow;
 
           if ( dAlpha > 0.0 && decay > 0.0 )
