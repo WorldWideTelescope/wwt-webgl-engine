@@ -131,14 +131,19 @@ var ToastTile$ = {
         hi += pad;
 
         var radius = this.get__demScaleFactor();
-        var lift = function (p, altitude) {
-            var s = (1 + altitude / radius) / p.length();
-            return Vector3d.create(p.x * s, p.y * s, p.z * s);
+        var unit = function (p) {
+            var n = p.copy();
+            n.normalize();
+            return n;
         };
-        var corners = [this.topLeft, this.topRight, this.bottomLeft, this.bottomRight];
+        var lift = function (dir, altitude) {
+            var s = 1 + altitude / radius;
+            return Vector3d.create(dir.x * s, dir.y * s, dir.z * s);
+        };
+        var corners = [this.topLeft, this.topRight, this.bottomLeft, this.bottomRight].map(unit);
         // Corners at both height limits, and the middle at the top one (the
         // surface bulges above the chord between corners).
-        var points = [lift(this.sphereCenter, hi)];
+        var points = [lift(unit(this.sphereCenter), hi)];
         for (var i = 0; i < 4; i++) {
             points.push(lift(corners[i], lo));
             points.push(lift(corners[i], hi));
@@ -147,10 +152,10 @@ var ToastTile$ = {
         this.sphereCenter = result.center;
         this.sphereRadius = result.radius;
         // isTileBigEnough projects these.
-        this.topLeft = lift(this.topLeft, mean);
-        this.topRight = lift(this.topRight, mean);
-        this.bottomLeft = lift(this.bottomLeft, mean);
-        this.bottomRight = lift(this.bottomRight, mean);
+        this.topLeft = lift(corners[0], mean);
+        this.topRight = lift(corners[1], mean);
+        this.bottomLeft = lift(corners[2], mean);
+        this.bottomRight = lift(corners[3], mean);
         this._demBoundsFitted = true;
     },
 
@@ -672,8 +677,10 @@ var ToastTile$ = {
         }
 
         // Convert the dem array back to the arranged DEM list thu slash/backslash mapping tables.
-        // One entry per mesh vertex: size it by the tables, not demSize, which
-        // still holds the 33×33 default when this runs.
+        // The tables have one entry per mesh vertex (513), more than the 17×17
+        // grid's 289 cells because vertices on shared triangle edges repeat.
+        // demSize is no use here: createGeometry sets it to the grid size, and
+        // only after this has run (until then it's the 33×33 default).
         var count = xIndex.length;
         this.demData = new Array(count);
         this.demAverage = 0;
