@@ -76,6 +76,89 @@ var ToastTile$ = {
         this.calcSphere();
     },
 
+    // The bounds above lie on the reference sphere. Over low ground (the floor
+    // of Tycho is ~3.2 km below the Moon's datum) a zoomed-in eye is below
+    // that sphere, and a deep tile's bounding sphere (Kaguya's level 12 is
+    // ~1.7 km across) ends up behind the camera: every child fails the frustum
+    // test, so the parent draws nothing there either and the view goes blank.
+    // Once the parent's height grid exists (draw3D below builds it before the
+    // children are tested), move the bounds to this tile's quadrant of it.
+    draw3D: function (renderContext, opacity, smooth) {
+        // Build the height grid before the children are tested, not after:
+        // if they're all culled, Tile.draw3D returns before it makes this
+        // tile's geometry, and the grid would never exist.
+        if (this.demTile && this.readyToRender && !this.errored && !this.geometryCreated) {
+            this.createGeometry(renderContext);
+        }
+        return Tile.prototype.draw3D.call(this, renderContext, opacity, smooth);
+    },
+
+    isTileInFrustum: function (frustum) {
+        if (!this._demBoundsFitted) {
+            this._fitBoundsToParentDem();
+        }
+        return Tile.prototype.isTileInFrustum.call(this, frustum);
+    },
+
+    _fitBoundsToParentDem: function () {
+        var parent = ss.safeCast(this.parent, ToastTile);
+        if (parent == null || parent.demArray == null) {
+            return;
+        }
+
+        // The same quadrant createDemFromParent samples.
+        var offsetX = (((this.tileX % 2) === 1) ? 8 : 0);
+        var offsetY = ((!(this.tileY % 2)) ? 8 : 0);
+        var lo = Infinity;
+        var hi = -Infinity;
+        var total = 0;
+        for (var y = offsetY; y <= offsetY + 8; y++) {
+            for (var x = offsetX; x <= offsetX + 8; x++) {
+                var h = parent._getDemSample$1(x, y);
+                if (typeof h !== 'number' || !isFinite(h)) {
+                    return;
+                }
+                lo = Math.min(lo, h);
+                hi = Math.max(hi, h);
+                total += h;
+            }
+        }
+        var mean = total / 81;
+        // The parent's grid is coarser than this tile's own: leave room for
+        // relief between its samples.
+        var pad = (hi - lo) * 0.25;
+        lo -= pad;
+        hi += pad;
+
+        var radius = this.get__demScaleFactor();
+        var unit = function (p) {
+            var n = p.copy();
+            n.normalize();
+            return n;
+        };
+        var lift = function (dir, altitude) {
+            var s = 1 + altitude / radius;
+            return Vector3d.create(dir.x * s, dir.y * s, dir.z * s);
+        };
+        var corners = [this.topLeft, this.topRight, this.bottomLeft, this.bottomRight].map(unit);
+        // Corners at both height limits, and the middle at the top one (the
+        // surface bulges above the chord between corners).
+        var points = [lift(unit(this.sphereCenter), hi)];
+        for (var i = 0; i < 4; i++) {
+            points.push(lift(corners[i], lo));
+            points.push(lift(corners[i], hi));
+        }
+        var result = ConvexHull.findEnclosingSphere(points);
+        this.sphereCenter = result.center;
+        this.sphereRadius = result.radius;
+        // isTileBigEnough projects these.
+        this.topLeft = lift(corners[0], mean);
+        this.topRight = lift(corners[1], mean);
+        this.bottomLeft = lift(corners[2], mean);
+        this.bottomRight = lift(corners[3], mean);
+        this._demBoundsFitted = true;
+    },
+
     getIndexBuffer: function (index, accomidation) {
         if (!this.level) {
             return ToastTile.rootIndexBuffer[index];
@@ -551,9 +634,19 @@ var ToastTile$ = {
         return this.demArray[(16 - yc) * 17 + xc];
     },
 
+    // Build this tile's DEM from its parent's when the server has none for
+    // this level (e.g. WWT's Moon DEM stops at level 10 while Kaguya imagery
+    // goes to 12). The C# original halves grid indices with integer division;
+    // ported as `xx1 / 2` it gave x.5 indices for odd columns, so half the
+    // heights were undefined and their vertices NaN (holes in the terrain).
     createDemFromParent: function () {
         var parent = ss.safeCast(this.parent, ToastTile);
-        if (parent == null) {
+        if (parent == null || parent.demArray == null) {
+            return false;
+        }
+        var xIndex = this.backslash ? ToastTile._backslashXIndex$1 : ToastTile._slashXIndex$1;
+        var yIndex = this.backslash ? ToastTile._backslashYIndex$1 : ToastTile._slashYIndex$1;
+        if (xIndex == null || yIndex == null) {
             return false;
         }
         var offsetX = (((this.tileX % 2) === 1) ? 8 : 0);
@@ -564,11 +657,13 @@ var ToastTile$ = {
         for (var yy1 = 0; yy1 < 17; yy1 += 2) {
             var copy = true;
             for (var xx1 = 0; xx1 < 17; xx1++) {
+                var px = (xx1 >> 1) + offsetX;
+                var py = (yy1 >> 1) + offsetY;
                 if (copy) {
-                    this.demArray[(16 - yy1) * 17 + xx1] = parent._getDemSample$1((xx1 / 2) + offsetX, (yy1 / 2) + offsetY);
+                    this.demArray[(16 - yy1) * 17 + xx1] = parent._getDemSample$1(px, py);
                 }
                 else {
-                    this.demArray[(16 - yy1) * 17 + xx1] = ((parent._getDemSample$1((xx1 / 2) + offsetX, (yy1 / 2) + offsetY) + parent._getDemSample$1(((xx1 / 2) + offsetX) + 1, (yy1 / 2) + offsetY)) / 2);
+                    this.demArray[(16 - yy1) * 17 + xx1] = ((parent._getDemSample$1(px, py) + parent._getDemSample$1(px + 1, py)) / 2);
                 }
                 copy = !copy;
             }
@@ -581,15 +676,16 @@ var ToastTile$ = {
             }
         }
 
-        // Convert the dem array back to the arranged DEM list thu slash/backslash mapping tables
-        this.demData = new Array(this.demSize);
-        for (var i = 0; i < this.demSize; i++) {
-            if (this.backslash) {
-                this.demData[i] = this.demArray[ToastTile._backslashXIndex$1[i] + ToastTile._backslashYIndex$1[i] * 17];
-            }
-            else {
-                this.demData[i] = this.demArray[ToastTile._slashXIndex$1[i] + ToastTile._slashYIndex$1[i] * 17];
-            }
+        // Convert the dem array back to the arranged DEM list thu slash/backslash mapping tables.
+        // The tables have one entry per mesh vertex (513), more than the 17×17
+        // grid's 289 cells because vertices on shared triangle edges repeat.
+        // demSize is no use here: createGeometry sets it to the grid size, and
+        // only after this has run (until then it's the 33×33 default).
+        var count = xIndex.length;
+        this.demData = new Array(count);
+        this.demAverage = 0;
+        for (var i = 0; i < count; i++) {
+            this.demData[i] = this.demArray[xIndex[i] + yIndex[i] * 17];
             this.demAverage += this.demData[i];
         }
 

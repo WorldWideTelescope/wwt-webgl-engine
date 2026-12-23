@@ -6,25 +6,45 @@
 import { registerType } from "../typesystem.js";
 import { Matrix3d, Vector3d } from "../double3d.js";
 import { Color } from "../color.js";
+import { ColorMapContainer } from "../layers/color_map_container.js";
 import { set_tileUvMultiple, set_tileDemEnabled, useGlVersion2 } from "../render_globals.js";
 import { WEBGL } from "./webgl_constants.js";
 import { Texture } from "./texture.js";
 import { TextureArray } from "./texture_array.js";
 import {
-  shaderKeywords,
-  createFragmentShader,
-  createVertexShader,
-  createProgram,
-  displayProgramLinkError,
-  displayShaderCompileError,
+    disableVertexAttribArrays,
+    shaderKeywords,
+    setupShadersAndProgram,
 } from "./webgl_utils.js";
 
 
-function disableVertexAttribArrays(gl, count=6) {
-    for (var i = 0; i < count; i++) {
-        gl.disableVertexAttribArray(i);
+const LIT_TEXTURED_FRAGMENT_SHADER = `\
+    precision mediump float;
+
+    varying vec2 vTextureCoord;
+    varying vec3 vNormal;
+    varying vec3 vCamVector;
+
+    uniform sampler2D uSampler;
+    uniform float opacity;
+    uniform vec3 uSunPosition;
+    uniform float uMinBrightness;
+    uniform vec3 uAtmosphereColor;
+
+    void main(void) {
+        vec4 col = texture2D(uSampler, vTextureCoord);
+        gl_FragColor = col * opacity;
+
+        if (uMinBrightness != 1.0) {
+            vec3 normal = normalize(vNormal);
+            vec3 camVN = normalize(vCamVector);
+            float dt = uMinBrightness + sqrt(max(0.0, -dot(normal, uSunPosition)));
+            float atm = (dt > uMinBrightness) ? max(0.0, 1.0 + 2.5 * camVN.z) + 0.3 * dt : 0.0;
+            gl_FragColor.rgb *= dt;
+            gl_FragColor.rgb += atm * uAtmosphereColor;
+        }
     }
-}
+`;
 
 
 // wwtlib.SimpleLineShader
@@ -43,7 +63,7 @@ SimpleLineShader.init = function (renderContext) {
         uniform vec4 lineColor;
 
         void main(void) {
-            gl_FragColor = lineColor;
+                gl_FragColor = lineColor;
         }
     `;
 
@@ -54,23 +74,12 @@ SimpleLineShader.init = function (renderContext) {
         uniform mat4 uPMatrix;
 
         void main(void) {
-            gl_Position = uPMatrix * uMVMatrix * vec4(aVertexPosition, 1.0);
+                gl_Position = uPMatrix * uMVMatrix * vec4(aVertexPosition, 1.0);
         }
     `;
 
-    SimpleLineShader._frag = gl.createShader(WEBGL.FRAGMENT_SHADER);
-    gl.shaderSource(SimpleLineShader._frag, fragShaderText);
-    gl.compileShader(SimpleLineShader._frag);
-    var stat = gl.getShaderParameter(SimpleLineShader._frag, WEBGL.COMPILE_STATUS);
-    SimpleLineShader._vert = gl.createShader(WEBGL.VERTEX_SHADER);
-    gl.shaderSource(SimpleLineShader._vert, vertexShaderText);
-    gl.compileShader(SimpleLineShader._vert);
-    var stat1 = gl.getShaderParameter(SimpleLineShader._vert, WEBGL.COMPILE_STATUS);
-    SimpleLineShader._prog = gl.createProgram();
-    gl.attachShader(SimpleLineShader._prog, SimpleLineShader._vert);
-    gl.attachShader(SimpleLineShader._prog, SimpleLineShader._frag);
-    gl.linkProgram(SimpleLineShader._prog);
-    var errcode = gl.getProgramParameter(SimpleLineShader._prog, WEBGL.LINK_STATUS);
+    setupShadersAndProgram(SimpleLineShader, gl, vertexShaderText, fragShaderText);
+
     gl.useProgram(SimpleLineShader._prog);
     SimpleLineShader.vertLoc = gl.getAttribLocation(SimpleLineShader._prog, 'aVertexPosition');
     SimpleLineShader.lineColorLoc = gl.getUniformLocation(SimpleLineShader._prog, 'lineColor');
@@ -81,7 +90,7 @@ SimpleLineShader.init = function (renderContext) {
     SimpleLineShader.initialized = true;
 };
 
-SimpleLineShader.use = function (renderContext, vertex, lineColor, useDepth, opacity=1) {
+SimpleLineShader.use = function (renderContext, vertex, lineColor, useDepth, opacity = 1) {
     var gl = renderContext.gl;
     if (gl != null) {
         if (!SimpleLineShader.initialized) {
@@ -141,19 +150,8 @@ SimpleLineShader2D.init = function (renderContext) {
         }
     `;
 
-    SimpleLineShader2D._frag = gl.createShader(WEBGL.FRAGMENT_SHADER);
-    gl.shaderSource(SimpleLineShader2D._frag, fragShaderText);
-    gl.compileShader(SimpleLineShader2D._frag);
-    var stat = gl.getShaderParameter(SimpleLineShader2D._frag, WEBGL.COMPILE_STATUS);
-    SimpleLineShader2D._vert = gl.createShader(WEBGL.VERTEX_SHADER);
-    gl.shaderSource(SimpleLineShader2D._vert, vertexShaderText);
-    gl.compileShader(SimpleLineShader2D._vert);
-    var stat1 = gl.getShaderParameter(SimpleLineShader2D._vert, WEBGL.COMPILE_STATUS);
-    SimpleLineShader2D._prog = gl.createProgram();
-    gl.attachShader(SimpleLineShader2D._prog, SimpleLineShader2D._vert);
-    gl.attachShader(SimpleLineShader2D._prog, SimpleLineShader2D._frag);
-    gl.linkProgram(SimpleLineShader2D._prog);
-    var errcode = gl.getProgramParameter(SimpleLineShader2D._prog, WEBGL.LINK_STATUS);
+    setupShadersAndProgram(SimpleLineShader2D, gl, vertexShaderText, fragShaderText);
+
     gl.useProgram(SimpleLineShader2D._prog);
     SimpleLineShader2D.vertLoc = gl.getAttribLocation(SimpleLineShader2D._prog, 'aVertexPosition');
     SimpleLineShader2D.lineColorLoc = gl.getUniformLocation(SimpleLineShader2D._prog, 'lineColor');
@@ -162,7 +160,7 @@ SimpleLineShader2D.init = function (renderContext) {
     SimpleLineShader2D.initialized = true;
 };
 
-SimpleLineShader2D.use = function (renderContext, vertex, lineColor, useDepth, opacity=1) {
+SimpleLineShader2D.use = function (renderContext, vertex, lineColor, useDepth, opacity = 1) {
     var gl = renderContext.gl;
     if (gl != null) {
         if (!SimpleLineShader2D.initialized) {
@@ -198,6 +196,7 @@ export function OrbitLineShader() { }
 
 OrbitLineShader.vertLoc = 0;
 OrbitLineShader.colorLoc = 0;
+OrbitLineShader.lineColorLoc = 0;
 OrbitLineShader.initialized = false;
 OrbitLineShader._prog = null;
 
@@ -228,19 +227,8 @@ OrbitLineShader.init = function (renderContext) {
         }
     `;
 
-    OrbitLineShader._frag = gl.createShader(WEBGL.FRAGMENT_SHADER);
-    gl.shaderSource(OrbitLineShader._frag, fragShaderText);
-    gl.compileShader(OrbitLineShader._frag);
-    var stat = gl.getShaderParameter(OrbitLineShader._frag, WEBGL.COMPILE_STATUS);
-    OrbitLineShader._vert = gl.createShader(WEBGL.VERTEX_SHADER);
-    gl.shaderSource(OrbitLineShader._vert, vertexShaderText);
-    gl.compileShader(OrbitLineShader._vert);
-    var stat1 = gl.getShaderParameter(OrbitLineShader._vert, WEBGL.COMPILE_STATUS);
-    OrbitLineShader._prog = gl.createProgram();
-    gl.attachShader(OrbitLineShader._prog, OrbitLineShader._vert);
-    gl.attachShader(OrbitLineShader._prog, OrbitLineShader._frag);
-    gl.linkProgram(OrbitLineShader._prog);
-    var errcode = gl.getProgramParameter(OrbitLineShader._prog, WEBGL.LINK_STATUS);
+    setupShadersAndProgram(OrbitLineShader, gl, vertexShaderText, fragShaderText);
+
     gl.useProgram(OrbitLineShader._prog);
     OrbitLineShader.vertLoc = gl.getAttribLocation(OrbitLineShader._prog, 'aVertexPosition');
     OrbitLineShader.colorLoc = gl.getAttribLocation(OrbitLineShader._prog, 'aVertexColor');
@@ -293,6 +281,7 @@ export function LineShaderNormalDates() { }
 LineShaderNormalDates.vertLoc = 0;
 LineShaderNormalDates.colorLoc = 0;
 LineShaderNormalDates.timeLoc = 0;
+LineShaderNormalDates.lineColorLoc = 0;
 LineShaderNormalDates.initialized = false;
 LineShaderNormalDates._prog = null;
 
@@ -328,11 +317,11 @@ LineShaderNormalDates.init = function (renderContext) {
 
             if (decay > 0.0)
             {
-                    dAlpha = 1.0 - ((jNow - aTime.y) / decay);
-                    if (dAlpha > 1.0 )
-                    {
-                        dAlpha = 1.0;
-                    }
+                 dAlpha = 1.0 - ((jNow - aTime.y) / decay);
+                 if (dAlpha > 1.0 )
+                 {
+                     dAlpha = 1.0;
+                 }
             }
 
             if (jNow < aTime.x && decay > 0.0)
@@ -346,19 +335,8 @@ LineShaderNormalDates.init = function (renderContext) {
         }
     `;
 
-    LineShaderNormalDates._frag = gl.createShader(WEBGL.FRAGMENT_SHADER);
-    gl.shaderSource(LineShaderNormalDates._frag, fragShaderText);
-    gl.compileShader(LineShaderNormalDates._frag);
-    var stat = gl.getShaderParameter(LineShaderNormalDates._frag, WEBGL.COMPILE_STATUS);
-    LineShaderNormalDates._vert = gl.createShader(WEBGL.VERTEX_SHADER);
-    gl.shaderSource(LineShaderNormalDates._vert, vertexShaderText);
-    gl.compileShader(LineShaderNormalDates._vert);
-    var stat1 = gl.getShaderParameter(LineShaderNormalDates._vert, WEBGL.COMPILE_STATUS);
-    LineShaderNormalDates._prog = gl.createProgram();
-    gl.attachShader(LineShaderNormalDates._prog, LineShaderNormalDates._vert);
-    gl.attachShader(LineShaderNormalDates._prog, LineShaderNormalDates._frag);
-    gl.linkProgram(LineShaderNormalDates._prog);
-    var errcode = gl.getProgramParameter(LineShaderNormalDates._prog, WEBGL.LINK_STATUS);
+    setupShadersAndProgram(LineShaderNormalDates, gl, vertexShaderText, fragShaderText);
+
     gl.useProgram(LineShaderNormalDates._prog);
     LineShaderNormalDates.vertLoc = gl.getAttribLocation(LineShaderNormalDates._prog, 'aVertexPosition');
     LineShaderNormalDates.colorLoc = gl.getAttribLocation(LineShaderNormalDates._prog, 'aVertexColor');
@@ -424,20 +402,20 @@ LineShaderNormalDates2D.initialized = false;
 LineShaderNormalDates2D._prog = null;
 
 LineShaderNormalDates2D.init = function (renderContext) {
-  var gl = renderContext.gl;
+    var gl = renderContext.gl;
 
-  const fragShaderText = `\
-      precision highp float;
-      uniform vec4 lineColor;
-      varying lowp vec4 vColor;
+    const fragShaderText = `\
+        precision highp float;
+        uniform vec4 lineColor;
+        varying lowp vec4 vColor;
 
-      void main(void)
-      {
-          gl_FragColor = lineColor * vColor;
-      }
-  `;
+        void main(void)
+        {
+            gl_FragColor = lineColor * vColor;
+        }
+    `;
 
-  const vertexShaderText = `\
+    const vertexShaderText = `\
         attribute vec3 aVertexPosition;
         attribute vec4 aVertexColor;
         attribute vec2 aTime;
@@ -453,11 +431,11 @@ LineShaderNormalDates2D.init = function (renderContext) {
 
             if (decay > 0.0)
             {
-                    dAlpha = 1.0 - ((jNow - aTime.y) / decay);
-                    if (dAlpha > 1.0 )
-                    {
-                        dAlpha = 1.0;
-                    }
+                dAlpha = 1.0 - ((jNow - aTime.y) / decay);
+                if (dAlpha > 1.0 )
+                {
+                    dAlpha = 1.0;
+                }
             }
 
             if (jNow < aTime.x && decay > 0.0)
@@ -469,21 +447,10 @@ LineShaderNormalDates2D.init = function (renderContext) {
                 vColor = vec4(aVertexColor.r, aVertexColor.g, aVertexColor.b, dAlpha * aVertexColor.a);
             }
         }
-    `;
+     `;
 
-    LineShaderNormalDates2D._frag = gl.createShader(WEBGL.FRAGMENT_SHADER);
-    gl.shaderSource(LineShaderNormalDates2D._frag, fragShaderText);
-    gl.compileShader(LineShaderNormalDates2D._frag);
-    var stat = gl.getShaderParameter(LineShaderNormalDates2D._frag, WEBGL.COMPILE_STATUS);
-    LineShaderNormalDates2D._vert = gl.createShader(WEBGL.VERTEX_SHADER);
-    gl.shaderSource(LineShaderNormalDates2D._vert, vertexShaderText);
-    gl.compileShader(LineShaderNormalDates2D._vert);
-    var stat1 = gl.getShaderParameter(LineShaderNormalDates2D._vert, WEBGL.COMPILE_STATUS);
-    LineShaderNormalDates2D._prog = gl.createProgram();
-    gl.attachShader(LineShaderNormalDates2D._prog, LineShaderNormalDates2D._vert);
-    gl.attachShader(LineShaderNormalDates2D._prog, LineShaderNormalDates2D._frag);
-    gl.linkProgram(LineShaderNormalDates2D._prog);
-    var errcode = gl.getProgramParameter(LineShaderNormalDates2D._prog, WEBGL.LINK_STATUS);
+    setupShadersAndProgram(LineShaderNormalDates2D, gl, vertexShaderText, fragShaderText);
+
     gl.useProgram(LineShaderNormalDates2D._prog);
     LineShaderNormalDates2D.vertLoc = gl.getAttribLocation(LineShaderNormalDates2D._prog, 'aVertexPosition');
     LineShaderNormalDates2D.colorLoc = gl.getAttribLocation(LineShaderNormalDates2D._prog, 'aVertexColor');
@@ -531,11 +498,105 @@ registerType("LineShaderNormalDates2D", [LineShaderNormalDates2D, LineShaderNorm
 
 // wwtlib.TimeSeriesPointSpriteShader
 
+function timeSeriesPointVertexShaderText(needGLVersion2, quads) {
+    var keywords = shaderKeywords(needGLVersion2);
+
+    var inDeclarations = `\
+        ${keywords.vertexIn} vec3 aVertexPosition;
+        ${keywords.vertexIn} vec4 aVertexColor;
+        ${keywords.vertexIn} vec2 aTime;
+        ${keywords.vertexIn} float aPointSize;
+        ${keywords.vertexIn} float aShow;
+        uniform mat4 uMVMatrix;
+        uniform mat4 uPMatrix;
+        uniform float jNow;
+        uniform vec3 cameraPosition;
+        uniform float decay;
+        uniform float scale;
+        uniform float minSize;
+        uniform float sky;
+        uniform float showFarSide;
+    `;
+
+    var outDeclarations = `${keywords.vertexOut} lowp vec4 vColor;`
+
+    if (quads) {
+        inDeclarations += `\
+            ${keywords.vertexIn} vec2 aTextureCoord;
+            uniform float viewportHeight;
+            uniform float viewportWidth;
+        `;
+        outDeclarations += `\n${keywords.vertexOut} vec2 vTextureCoord;`;
+    }
+
+    var outBlock = quads ?
+    `\
+            float sideLength = max(minSize, (lSize * ( aPointSize ) / dist));
+            vec4 position = uPMatrix * uMVMatrix * vec4(aVertexPosition, 1.0);
+            vec2 offset = 2.0 * sideLength * vec2((aTextureCoord.x - 0.5) / viewportWidth, (0.5 - aTextureCoord.y) / viewportHeight);
+            gl_Position = position + vec4(offset * position.w, 0.0, 0.0);
+
+            vTextureCoord = aTextureCoord;
+            ` :
+            `\
+            gl_Position = uPMatrix * uMVMatrix * vec4(aVertexPosition, 1.0);
+            gl_PointSize = max(minSize, (lSize * ( aPointSize ) / dist));
+            `;
+
+    var main = `
+        void main(void)
+        {
+            float dotCam = dot(normalize(cameraPosition-aVertexPosition), normalize(aVertexPosition));
+            float dist = distance(aVertexPosition, cameraPosition);
+            float dAlpha = aShow;
+
+            if ( dAlpha > 0.0 && decay > 0.0 )
+            {
+                dAlpha = 1.0 - ((jNow - aTime.y) / decay);
+                if (dAlpha > 1.0 )
+                {
+                    dAlpha = 1.0;
+                }
+            }
+
+            if ( showFarSide == 0.0 && (dotCam * sky) < 0.0 || (jNow < aTime.x && decay > 0.0))
+            {
+                vColor = vec4(0.0, 0.0, 0.0, 0.0);
+            }
+            else
+            {
+                vColor = vec4(aVertexColor.r, aVertexColor.g, aVertexColor.b, aVertexColor.a * dAlpha);
+            }
+
+            float lSize = scale;
+
+            if (scale < 0.0)
+            {
+                lSize = -scale;
+                dist = 1.0;
+            }
+
+            ${outBlock}
+        }
+    `;
+
+    return `\
+        ${keywords.versionDeclaration}
+        ${inDeclarations}
+        ${outDeclarations}
+
+        ${main}
+    `;
+
+}
+
 export function TimeSeriesPointSpriteShader() { }
 
 TimeSeriesPointSpriteShader.vertLoc = 0;
 TimeSeriesPointSpriteShader.colorLoc = 0;
 TimeSeriesPointSpriteShader.pointSizeLoc = 0;
+TimeSeriesPointSpriteShader.lineColorLoc = 0;
+TimeSeriesPointSpriteShader.minSizeLoc = 0;
 TimeSeriesPointSpriteShader.timeLoc = 0;
 TimeSeriesPointSpriteShader.initialized = false;
 TimeSeriesPointSpriteShader._prog = null;
@@ -557,75 +618,9 @@ TimeSeriesPointSpriteShader.init = function (renderContext) {
         }
     `;
 
-    var vertexShaderText = `\
-        attribute vec3 aVertexPosition;
-        attribute vec4 aVertexColor;
-        attribute vec2 aTime;
-        attribute float aPointSize;
-        attribute float aShow;
-        uniform mat4 uMVMatrix;
-        uniform mat4 uPMatrix;
-        uniform float jNow;
-        uniform vec3 cameraPosition;
-        uniform float decay;
-        uniform float scale;
-        uniform float minSize;
-        uniform float sky;
-        uniform float showFarSide;
+    var vertexShaderText = timeSeriesPointVertexShaderText(false, false);
+    setupShadersAndProgram(TimeSeriesPointSpriteShader, gl, vertexShaderText, fragShaderText);
 
-        varying lowp vec4 vColor;
-
-        void main(void)
-        {
-            float dotCam = dot( normalize(cameraPosition-aVertexPosition), normalize(aVertexPosition));
-            float dist = distance(aVertexPosition, cameraPosition);
-            gl_Position = uPMatrix * uMVMatrix * vec4(aVertexPosition, 1.0);
-            float dAlpha = aShow;
-
-            if ( dAlpha > 0.0 && decay > 0.0 )
-            {
-                    dAlpha = 1.0 - ((jNow - aTime.y) / decay);
-                    if (dAlpha > 1.0 )
-                    {
-                        dAlpha = 1.0;
-                    }
-            }
-
-            if ( showFarSide == 0.0 && (dotCam * sky) < 0.0 || (jNow < aTime.x && decay > 0.0))
-            {
-                vColor = vec4(0.0, 0.0, 0.0, 0.0);
-            }
-            else
-            {
-                vColor = vec4(aVertexColor.r, aVertexColor.g, aVertexColor.b, aVertexColor.a * dAlpha);
-            }
-
-            float lSize = scale;
-
-            if (scale < 0.0)
-            {
-                lSize = -scale;
-                dist = 1.0;
-            }
-
-            gl_PointSize = max(minSize, (lSize * ( aPointSize ) / dist));
-        }
-    `;
-
-    TimeSeriesPointSpriteShader._frag = gl.createShader(WEBGL.FRAGMENT_SHADER);
-    gl.shaderSource(TimeSeriesPointSpriteShader._frag, fragShaderText);
-    gl.compileShader(TimeSeriesPointSpriteShader._frag);
-    var stat = gl.getShaderParameter(TimeSeriesPointSpriteShader._frag, WEBGL.COMPILE_STATUS);
-    TimeSeriesPointSpriteShader._vert = gl.createShader(WEBGL.VERTEX_SHADER);
-    gl.shaderSource(TimeSeriesPointSpriteShader._vert, vertexShaderText);
-    gl.compileShader(TimeSeriesPointSpriteShader._vert);
-    var stat1 = gl.getShaderParameter(TimeSeriesPointSpriteShader._vert, WEBGL.COMPILE_STATUS);
-    var compilationLog = gl.getShaderInfoLog(TimeSeriesPointSpriteShader._vert);
-    TimeSeriesPointSpriteShader._prog = gl.createProgram();
-    gl.attachShader(TimeSeriesPointSpriteShader._prog, TimeSeriesPointSpriteShader._vert);
-    gl.attachShader(TimeSeriesPointSpriteShader._prog, TimeSeriesPointSpriteShader._frag);
-    gl.linkProgram(TimeSeriesPointSpriteShader._prog);
-    var errcode = gl.getProgramParameter(TimeSeriesPointSpriteShader._prog, WEBGL.LINK_STATUS);
     gl.useProgram(TimeSeriesPointSpriteShader._prog);
     TimeSeriesPointSpriteShader.vertLoc = gl.getAttribLocation(TimeSeriesPointSpriteShader._prog, 'aVertexPosition');
     TimeSeriesPointSpriteShader.colorLoc = gl.getAttribLocation(TimeSeriesPointSpriteShader._prog, 'aVertexColor');
@@ -687,12 +682,12 @@ TimeSeriesPointSpriteShader.use = function (renderContext, vertex, texture, line
         gl.vertexAttribPointer(TimeSeriesPointSpriteShader.timeLoc, 2, WEBGL.FLOAT, false, 40, 28);
 
         if (mask != null) {
-          gl.bindBuffer(WEBGL.ARRAY_BUFFER, mask);
-          gl.enableVertexAttribArray(TimeSeriesPointSpriteShader.showLoc);
-          gl.vertexAttribPointer(TimeSeriesPointSpriteShader.showLoc, 1, WEBGL.UNSIGNED_BYTE, false, 0, 0);
+            gl.bindBuffer(WEBGL.ARRAY_BUFFER, mask);
+            gl.enableVertexAttribArray(TimeSeriesPointSpriteShader.showLoc);
+            gl.vertexAttribPointer(TimeSeriesPointSpriteShader.showLoc, 1, WEBGL.UNSIGNED_BYTE, false, 0, 0);
         } else {
-          gl.disableVertexAttribArray(TimeSeriesPointSpriteShader.showLoc);
-          gl.vertexAttrib1f(TimeSeriesPointSpriteShader.showLoc, 1.0);
+            gl.disableVertexAttribArray(TimeSeriesPointSpriteShader.showLoc);
+            gl.vertexAttrib1f(TimeSeriesPointSpriteShader.showLoc, 1.0);
         }
 
         gl.activeTexture(WEBGL.TEXTURE0);
@@ -720,6 +715,7 @@ TimeSeriesPointQuadShader.colorLoc = 0;
 TimeSeriesPointQuadShader.pointSizeLoc = 0;
 TimeSeriesPointQuadShader.lineColorLoc = 0;
 TimeSeriesPointQuadShader.timeLoc = 0;
+TimeSeriesPointQuadShader.minSizeLoc = 0;
 TimeSeriesPointQuadShader.viewportHeightLoc = 0;
 TimeSeriesPointQuadShader.viewportWidthLoc = 0;
 
@@ -742,94 +738,9 @@ TimeSeriesPointQuadShader.init = function (renderContext) {
         }
     `;
 
-    var vertexShaderText = `\
-        attribute vec3 aVertexPosition;
-        attribute vec2 aTextureCoord;
-        attribute vec4 aVertexColor;
-        attribute vec2 aTime;
-        attribute float aPointSize;
-        attribute float aShow;
-        uniform mat4 uMVMatrix;
-        uniform mat4 uPMatrix;
-        uniform float jNow;
-        uniform vec3 cameraPosition;
-        uniform float decay;
-        uniform float scale;
-        uniform float minSize;
-        uniform float sky;
-        uniform float showFarSide;
-        uniform float viewportHeight;
-        uniform float viewportWidth;
+    var vertexShaderText = timeSeriesPointVertexShaderText(false, true);
+    setupShadersAndProgram(TimeSeriesPointQuadShader, gl, vertexShaderText, fragShaderText);
 
-        varying lowp vec4 vColor;
-        varying vec2 vTextureCoord;
-
-        void main(void)
-        {
-            float dotCam = dot( normalize(cameraPosition-aVertexPosition), normalize(aVertexPosition));
-            float dist = distance(aVertexPosition, cameraPosition);
-            vec4 position = uPMatrix * uMVMatrix * vec4(aVertexPosition, 1.0);
-            float dAlpha = aShow;
-
-            if ( dAlpha > 0.0 && decay > 0.0 )
-            {
-                    dAlpha = 1.0 - ((jNow - aTime.y) / decay);
-                    if (dAlpha > 1.0 )
-                    {
-                        dAlpha = 1.0;
-                    }
-            }
-
-            if ( showFarSide == 0.0 && (dotCam * sky) < 0.0 || (jNow < aTime.x && decay > 0.0))
-            {
-                vColor = vec4(0.0, 0.0, 0.0, 0.0);
-            }
-            else
-            {
-                vColor = vec4(aVertexColor.r, aVertexColor.g, aVertexColor.b, aVertexColor.a * dAlpha);
-            }
-
-            float lSize = scale;
-
-            if (scale < 0.0)
-            {
-                lSize = -scale;
-                dist = 1.0;
-            }
-
-            float sideLength = max(minSize, (lSize * ( aPointSize ) / dist));
-            vec2 offset = 2.0 * sideLength * vec2((aTextureCoord.x - 0.5) / viewportWidth, (0.5 - aTextureCoord.y) / viewportHeight);
-            gl_Position = position + vec4(offset * position.w, 0.0, 0.0);
-  
-            vTextureCoord = aTextureCoord;
-        }
-    `;
-
-    TimeSeriesPointQuadShader._frag = gl.createShader(WEBGL.FRAGMENT_SHADER);
-    gl.shaderSource(TimeSeriesPointQuadShader._frag, fragShaderText);
-    gl.compileShader(TimeSeriesPointQuadShader._frag);
-    var fragStat = gl.getShaderParameter(TimeSeriesPointQuadShader._frag, WEBGL.COMPILE_STATUS);
-    if (!fragStat) {
-        var errorF = gl.getShaderInfoLog(TimeSeriesPointQuadShader._frag);
-        console.log(errorF);
-    }
-    TimeSeriesPointQuadShader._vert = gl.createShader(WEBGL.VERTEX_SHADER);
-    gl.shaderSource(TimeSeriesPointQuadShader._vert, vertexShaderText);
-    gl.compileShader(TimeSeriesPointQuadShader._vert);
-    var vertStat = gl.getShaderParameter(TimeSeriesPointQuadShader._vert, WEBGL.COMPILE_STATUS);
-    if (!vertStat) {
-        var errorV = gl.getShaderInfoLog(TimeSeriesPointQuadShader._vert);
-        console.log(errorV);
-    }
-    TimeSeriesPointQuadShader._prog = gl.createProgram();
-    gl.attachShader(TimeSeriesPointQuadShader._prog, TimeSeriesPointQuadShader._vert);
-    gl.attachShader(TimeSeriesPointQuadShader._prog, TimeSeriesPointQuadShader._frag);
-    gl.linkProgram(TimeSeriesPointQuadShader._prog);
-    var linkSuccess = gl.getProgramParameter(TimeSeriesPointQuadShader._prog, WEBGL.LINK_STATUS);
-    if (!linkSuccess) {
-        var errorP = gl.getProgramInfoLog(TimeSeriesPointQuadShader._prog);
-        console.log(errorP);
-    }
     gl.useProgram(TimeSeriesPointQuadShader._prog);
     TimeSeriesPointQuadShader.vertLoc = gl.getAttribLocation(TimeSeriesPointQuadShader._prog, "aVertexPosition");
     TimeSeriesPointQuadShader.texLoc = gl.getAttribLocation(TimeSeriesPointQuadShader._prog, "aTextureCoord");
@@ -930,6 +841,8 @@ KeplerPointSpriteShader.weLoc = 0;
 KeplerPointSpriteShader.nTLoc = 0;
 KeplerPointSpriteShader.azLoc = 0;
 KeplerPointSpriteShader.orbitLoc = 0;
+KeplerPointSpriteShader.minSizeLoc = 0;
+KeplerPointSpriteShader.lineColorLoc = 0;
 KeplerPointSpriteShader.initialized = false;
 KeplerPointSpriteShader._prog = null;
 
@@ -979,7 +892,7 @@ KeplerPointSpriteShader.init = function (renderContext) {
             float F = 1.0;
 
             if (M < 0.0)
-                F = -1.0;
+                    F = -1.0;
 
             M = abs(M) / (2.0 * PI);
             M = (M - float(int(M)))*2.0 *PI *F;
@@ -1008,9 +921,9 @@ KeplerPointSpriteShader.init = function (renderContext) {
             {
                 float R = E - e *sin(E);
                 if (M > R)
-                    E += scale;
+                        E += scale;
                 else
-                    E -= scale;
+                        E -= scale;
                 scale /= 2.0;
             }
 
@@ -1035,20 +948,8 @@ KeplerPointSpriteShader.init = function (renderContext) {
         }
     `;
 
-    KeplerPointSpriteShader._frag = gl.createShader(WEBGL.FRAGMENT_SHADER);
-    gl.shaderSource(KeplerPointSpriteShader._frag, fragShaderText);
-    gl.compileShader(KeplerPointSpriteShader._frag);
-    var stat = gl.getShaderParameter(KeplerPointSpriteShader._frag, WEBGL.COMPILE_STATUS);
-    KeplerPointSpriteShader._vert = gl.createShader(WEBGL.VERTEX_SHADER);
-    gl.shaderSource(KeplerPointSpriteShader._vert, vertexShaderText);
-    gl.compileShader(KeplerPointSpriteShader._vert);
-    var stat1 = gl.getShaderParameter(KeplerPointSpriteShader._vert, WEBGL.COMPILE_STATUS);
-    var compilationLog = gl.getShaderInfoLog(KeplerPointSpriteShader._vert);
-    KeplerPointSpriteShader._prog = gl.createProgram();
-    gl.attachShader(KeplerPointSpriteShader._prog, KeplerPointSpriteShader._vert);
-    gl.attachShader(KeplerPointSpriteShader._prog, KeplerPointSpriteShader._frag);
-    gl.linkProgram(KeplerPointSpriteShader._prog);
-    var errcode = gl.getProgramParameter(KeplerPointSpriteShader._prog, WEBGL.LINK_STATUS);
+    setupShadersAndProgram(KeplerPointSpriteShader, gl, vertexShaderText, fragShaderText);
+
     gl.useProgram(KeplerPointSpriteShader._prog);
     KeplerPointSpriteShader.abcLoc1 = gl.getAttribLocation(KeplerPointSpriteShader._prog, 'abc');
     KeplerPointSpriteShader.abcLoc = gl.getAttribLocation(KeplerPointSpriteShader._prog, 'ABC');
@@ -1171,7 +1072,7 @@ EllipseShader.init = function (renderContext) {
             vec2 planePos = semiAxes * vec2(cos(E) - eccentricity, sin(E));
 
             if (Angle.x == 0.0)
-                gl_Position =  matPosition * vec4(positionNow, 1.0);
+                gl_Position =    matPosition * vec4(positionNow, 1.0);
             else
                 gl_Position = matWVP * vec4(planePos.x, planePos.y, 0.0, 1.0);
 
@@ -1179,20 +1080,8 @@ EllipseShader.init = function (renderContext) {
         }
     `;
 
-    EllipseShader._frag = gl.createShader(WEBGL.FRAGMENT_SHADER);
-    gl.shaderSource(EllipseShader._frag, fragShaderText);
-    gl.compileShader(EllipseShader._frag);
-    var stat = gl.getShaderParameter(EllipseShader._frag, WEBGL.COMPILE_STATUS);
-    EllipseShader._vert = gl.createShader(WEBGL.VERTEX_SHADER);
-    gl.shaderSource(EllipseShader._vert, vertexShaderText);
-    gl.compileShader(EllipseShader._vert);
-    var stat1 = gl.getShaderParameter(EllipseShader._vert, WEBGL.COMPILE_STATUS);
-    var compilationLog = gl.getShaderInfoLog(EllipseShader._vert);
-    EllipseShader._prog = gl.createProgram();
-    gl.attachShader(EllipseShader._prog, EllipseShader._vert);
-    gl.attachShader(EllipseShader._prog, EllipseShader._frag);
-    gl.linkProgram(EllipseShader._prog);
-    var errcode = gl.getProgramParameter(EllipseShader._prog, WEBGL.LINK_STATUS);
+    setupShadersAndProgram(EllipseShader, gl, vertexShaderText, fragShaderText);
+
     gl.useProgram(EllipseShader._prog);
     EllipseShader.angleLoc = gl.getAttribLocation(EllipseShader._prog, 'Angle');
     EllipseShader.matWVPLoc = gl.getUniformLocation(EllipseShader._prog, 'matWVP');
@@ -1252,37 +1141,12 @@ ModelShader._prog = null;
 ModelShader.sunPosition = Vector3d.create(-1, -1, -1);
 ModelShader.minLightingBrightness = 1;
 ModelShader.atmosphereColor = Color.fromArgb(0, 0, 0, 0);
+ModelShader.atmosphereColorLoc = 0;
 
 ModelShader.init = function (renderContext) {
     var gl = renderContext.gl;
 
-    const fragShaderText = `\
-        precision mediump float;
-
-        varying vec2 vTextureCoord;
-        varying vec3 vNormal;
-        varying vec3 vCamVector;
-
-        uniform sampler2D uSampler;
-        uniform float opacity;
-        uniform vec3 uSunPosition;
-        uniform float uMinBrightness;
-        uniform vec3 uAtmosphereColor;
-
-        void main(void) {
-            vec3 normal = normalize(vNormal);
-            vec3 camVN = normalize(vCamVector);
-            vec3 cam = normalize(vec3(0.0,0.0,-1.0));
-            float dt = uMinBrightness + pow(max(0.0,- dot(normal,uSunPosition)),0.5);
-            float atm = max(0.0, 1.0 - 2.5 * dot(cam,camVN)) + 0.3 * dt;
-            atm = (dt > uMinBrightness) ? atm : 0.0;
-            if ( uMinBrightness == 1.0 ) { dt = 1.0; atm= 0.0; }
-            vec4 col = texture2D(uSampler, vec2(vTextureCoord.s, vTextureCoord.t));
-            gl_FragColor = col * opacity;
-            gl_FragColor.rgb *= dt;
-            gl_FragColor.rgb += atm * uAtmosphereColor;
-        }
-    `;
+    const fragShaderText = LIT_TEXTURED_FRAGMENT_SHADER;
 
     const vertexShaderText = `\
         attribute vec3 aVertexPosition;
@@ -1305,25 +1169,8 @@ ModelShader.init = function (renderContext) {
         }
     `;
 
-    ModelShader._frag = gl.createShader(WEBGL.FRAGMENT_SHADER);
-    gl.shaderSource(ModelShader._frag, fragShaderText);
-    gl.compileShader(ModelShader._frag);
-    var stat = gl.getShaderParameter(ModelShader._frag, WEBGL.COMPILE_STATUS);
-    if (!stat) {
-        var errorF = gl.getShaderInfoLog(ModelShader._frag);
-    }
-    ModelShader._vert = gl.createShader(WEBGL.VERTEX_SHADER);
-    gl.shaderSource(ModelShader._vert, vertexShaderText);
-    gl.compileShader(ModelShader._vert);
-    var stat1 = gl.getShaderParameter(ModelShader._vert, WEBGL.COMPILE_STATUS);
-    if (!stat1) {
-        var errorV = gl.getShaderInfoLog(ModelShader._vert);
-    }
-    ModelShader._prog = gl.createProgram();
-    gl.attachShader(ModelShader._prog, ModelShader._vert);
-    gl.attachShader(ModelShader._prog, ModelShader._frag);
-    gl.linkProgram(ModelShader._prog);
-    var errcode = gl.getProgramParameter(ModelShader._prog, WEBGL.LINK_STATUS);
+    setupShadersAndProgram(ModelShader, gl, vertexShaderText, fragShaderText);
+
     gl.useProgram(ModelShader._prog);
     ModelShader.vertLoc = gl.getAttribLocation(ModelShader._prog, 'aVertexPosition');
     ModelShader.normalLoc = gl.getAttribLocation(ModelShader._prog, 'aNormal');
@@ -1416,37 +1263,12 @@ ModelShaderTan._prog = null;
 ModelShaderTan.sunPosition = Vector3d.create(-1, -1, -1);
 ModelShaderTan.minLightingBrightness = 1;
 ModelShaderTan.atmosphereColor = Color.fromArgb(0, 0, 0, 0);
+ModelShaderTan.atmosphereColorLoc = 0;
 
 ModelShaderTan.init = function (renderContext) {
     var gl = renderContext.gl;
 
-    const fragShaderText = `\
-        precision mediump float;
-
-        varying vec2 vTextureCoord;
-        varying vec3 vNormal;
-        varying vec3 vCamVector;
-
-        uniform sampler2D uSampler;
-        uniform float opacity;
-        uniform vec3 uSunPosition;
-        uniform float uMinBrightness;
-        uniform vec3 uAtmosphereColor;
-
-        void main(void) {
-            vec3 normal = normalize(vNormal);
-            vec3 camVN = normalize(vCamVector);
-            vec3 cam = normalize(vec3(0.0,0.0,-1.0));
-            float dt = uMinBrightness + pow(max(0.0,- dot(normal,uSunPosition)),0.5);
-            float atm = max(0.0, 1.0 - 2.5 * dot(cam,camVN)) + 0.3 * dt;
-            atm = (dt > uMinBrightness) ? atm : 0.0;
-            if ( uMinBrightness == 1.0 ) { dt = 1.0; atm= 0.0; }
-            vec4 col = texture2D(uSampler, vec2(vTextureCoord.s, vTextureCoord.t));
-            gl_FragColor = col * opacity;
-            gl_FragColor.rgb *= dt;
-            gl_FragColor.rgb += atm * uAtmosphereColor;
-        }
-    `;
+    const fragShaderText = LIT_TEXTURED_FRAGMENT_SHADER;
 
     const vertexShaderText = `\
         attribute vec3 aVertexPosition;
@@ -1469,25 +1291,8 @@ ModelShaderTan.init = function (renderContext) {
         }
     `;
 
-    ModelShaderTan._frag = gl.createShader(WEBGL.FRAGMENT_SHADER);
-    gl.shaderSource(ModelShaderTan._frag, fragShaderText);
-    gl.compileShader(ModelShaderTan._frag);
-    var stat = gl.getShaderParameter(ModelShaderTan._frag, WEBGL.COMPILE_STATUS);
-    if (!stat) {
-        var errorF = gl.getShaderInfoLog(ModelShaderTan._frag);
-    }
-    ModelShaderTan._vert = gl.createShader(WEBGL.VERTEX_SHADER);
-    gl.shaderSource(ModelShaderTan._vert, vertexShaderText);
-    gl.compileShader(ModelShaderTan._vert);
-    var stat1 = gl.getShaderParameter(ModelShaderTan._vert, WEBGL.COMPILE_STATUS);
-    if (!stat1) {
-        var errorV = gl.getShaderInfoLog(ModelShaderTan._vert);
-    }
-    ModelShaderTan._prog = gl.createProgram();
-    gl.attachShader(ModelShaderTan._prog, ModelShaderTan._vert);
-    gl.attachShader(ModelShaderTan._prog, ModelShaderTan._frag);
-    gl.linkProgram(ModelShaderTan._prog);
-    var errcode = gl.getProgramParameter(ModelShaderTan._prog, WEBGL.LINK_STATUS);
+    setupShadersAndProgram(ModelShaderTan, gl, vertexShaderText, fragShaderText);
+
     gl.useProgram(ModelShaderTan._prog);
     ModelShaderTan.vertLoc = gl.getAttribLocation(ModelShaderTan._prog, 'aVertexPosition');
     ModelShaderTan.normalLoc = gl.getAttribLocation(ModelShaderTan._prog, 'aNormal');
@@ -1579,37 +1384,13 @@ TileShader._prog = null;
 TileShader.sunPosition = Vector3d.create(-1, -1, -1);
 TileShader.minLightingBrightness = 1;
 TileShader.atmosphereColor = Color.fromArgb(0, 0, 0, 0);
+TileShader.atmosphereColorLoc = 0;
+TileShader._WVP = null;
 
 TileShader.init = function (renderContext) {
     var gl = renderContext.gl;
 
-    const fragShaderText = `\
-        precision mediump float;
-
-        varying vec2 vTextureCoord;
-        varying vec3 vNormal;
-        varying vec3 vCamVector;
-
-        uniform sampler2D uSampler;
-        uniform float opacity;
-        uniform vec3 uSunPosition;
-        uniform float uMinBrightness;
-        uniform vec3 uAtmosphereColor;
-
-        void main(void) {
-            vec3 normal = normalize(vNormal);
-            vec3 camVN = normalize(vCamVector);
-            vec3 cam = normalize(vec3(0.0,0.0,-1.0));
-            float dt = uMinBrightness + pow(max(0.0,- dot(normal,uSunPosition)),0.5);
-            float atm = max(0.0, 1.0 - 2.5 * dot(cam,camVN)) + 0.3 * dt;
-            atm = (dt > uMinBrightness) ? atm : 0.0;
-            if ( uMinBrightness == 1.0 ) { dt = 1.0; atm = 0.0; }
-            vec4 col = texture2D(uSampler, vec2(vTextureCoord.s, vTextureCoord.t));
-            gl_FragColor = col * opacity;
-            gl_FragColor.rgb *= dt;
-            gl_FragColor.rgb += atm * uAtmosphereColor;
-        }
-    `;
+    const fragShaderText = LIT_TEXTURED_FRAGMENT_SHADER;
 
     const vertexShaderText = `\
         attribute vec3 aVertexPosition;
@@ -1643,30 +1424,13 @@ TileShader.init = function (renderContext) {
         }
     `;
 
-    TileShader._frag = gl.createShader(WEBGL.FRAGMENT_SHADER);
-    gl.shaderSource(TileShader._frag, fragShaderText);
-    gl.compileShader(TileShader._frag);
-    var stat = gl.getShaderParameter(TileShader._frag, WEBGL.COMPILE_STATUS);
-    if (!stat) {
-        var errorF = gl.getShaderInfoLog(TileShader._frag);
-    }
-    TileShader._vert = gl.createShader(WEBGL.VERTEX_SHADER);
-    gl.shaderSource(TileShader._vert, vertexShaderText);
-    gl.compileShader(TileShader._vert);
-    var stat1 = gl.getShaderParameter(TileShader._vert, WEBGL.COMPILE_STATUS);
-    if (!stat1) {
-        var errorV = gl.getShaderInfoLog(TileShader._vert);
-    }
-    TileShader._prog = gl.createProgram();
-    gl.attachShader(TileShader._prog, TileShader._vert);
-    gl.attachShader(TileShader._prog, TileShader._frag);
-    gl.linkProgram(TileShader._prog);
-    var errcode = gl.getProgramParameter(TileShader._prog, WEBGL.LINK_STATUS);
+    setupShadersAndProgram(TileShader, gl, vertexShaderText, fragShaderText);
+
     gl.useProgram(TileShader._prog);
     TileShader.vertLoc = gl.getAttribLocation(TileShader._prog, 'aVertexPosition');
     TileShader.textureLoc = gl.getAttribLocation(TileShader._prog, 'aTextureCoord');
-    TileShader.projMatLoc = gl.getUniformLocation(TileShader._prog, 'uPMatrix');
     TileShader.mvMatLoc = gl.getUniformLocation(TileShader._prog, 'uMVMatrix');
+    TileShader.projMatLoc = gl.getUniformLocation(TileShader._prog, 'uPMatrix');
     TileShader.sampLoc = gl.getUniformLocation(TileShader._prog, 'uSampler');
     TileShader.centerScreenLoc = gl.getUniformLocation(TileShader._prog, 'uCenterScreen');
     TileShader.centerWorldLoc = gl.getUniformLocation(TileShader._prog, 'uCenterWorld');
@@ -1678,71 +1442,103 @@ TileShader.init = function (renderContext) {
     set_tileDemEnabled(true);
     gl.enable(WEBGL.BLEND);
     gl.blendFunc(WEBGL.SRC_ALPHA, WEBGL.ONE_MINUS_SRC_ALPHA);
+    gl.uniform1i(TileShader.sampLoc, 0);
     TileShader.initialized = true;
 };
 
-TileShader.use = function (renderContext, vertex, index, texture, opacity, noDepth, centerWorld, smooth=true) {
+TileShader.begin = function (renderContext, opacity, noDepth, smooth = true) {
+    var gl = renderContext.gl;
+    if (!gl) return;
+
+    if (!TileShader.initialized) {
+        TileShader.init(renderContext);
+    }
+    gl.useProgram(TileShader._prog);
+    gl.activeTexture(WEBGL.TEXTURE0);
+
+    TileShader._smooth = smooth;
+
+    var mvMat = Matrix3d.multiplyMatrix(renderContext.get_world(), renderContext.get_view());
+    TileShader._WVP = Matrix3d.multiplyMatrix(mvMat, renderContext.get_projection());
+    gl.uniform1f(TileShader.opacityLoc, opacity);
+    gl.uniform1f(TileShader.minBrightnessLoc, (renderContext.lighting) ? TileShader.minLightingBrightness : 1);
+    if (renderContext.lighting) {
+        gl.uniform3f(TileShader.atmosphereColorLoc, TileShader.atmosphereColor.r / 255, TileShader.atmosphereColor.g / 255, TileShader.atmosphereColor.b / 255);
+    } else {
+        gl.uniform3f(TileShader.atmosphereColorLoc, 0, 0, 0);
+    }
+
+    TileShader.sunPosition.normalize();
+    var mvInv = renderContext.get_view().clone();
+    mvInv.set_m41(0);
+    mvInv.set_m42(0);
+    mvInv.set_m43(0);
+    mvInv.set_m44(1);
+    var sp = Vector3d._transformCoordinate(TileShader.sunPosition, mvInv);
+    sp.normalize();
+    gl.uniform3f(TileShader.sunLoc, -sp.x, -sp.y, -sp.z);
+
+    gl.uniformMatrix4fv(TileShader.mvMatLoc, false, mvMat.floatArray());
+    gl.uniformMatrix4fv(TileShader.projMatLoc, false, renderContext.get_projection().floatArray());
+
+    disableVertexAttribArrays(gl);
+    gl.enableVertexAttribArray(TileShader.vertLoc);
+    gl.enableVertexAttribArray(TileShader.textureLoc);
+    gl.enable(WEBGL.BLEND);
+    if (renderContext.space || noDepth) {
+        gl.disable(WEBGL.DEPTH_TEST);
+    } else {
+        gl.enable(WEBGL.DEPTH_TEST);
+    }
+    if (noDepth) {
+        gl.blendFunc(WEBGL.SRC_ALPHA, WEBGL.ONE);
+    } else {
+        gl.blendFunc(WEBGL.SRC_ALPHA, WEBGL.ONE_MINUS_SRC_ALPHA);
+    }
+};
+
+TileShader.bindTile = function (renderContext, vertexBuffer, texture, centerWorld) {
+    var gl = renderContext.gl;
+    if (!gl) return;
+
     if (texture == null) {
         texture = Texture.getEmpty();
     }
-    var gl = renderContext.gl;
-    if (gl != null) {
-        if (!TileShader.initialized) {
-            TileShader.init(renderContext);
-        }
-        gl.useProgram(TileShader._prog);
-        var mvMat = Matrix3d.multiplyMatrix(renderContext.get_world(), renderContext.get_view());
-        gl.uniform1f(TileShader.opacityLoc, opacity);
-        gl.uniform1f(TileShader.minBrightnessLoc, (renderContext.lighting) ? TileShader.minLightingBrightness : 1);
-        if (renderContext.lighting) {
-            gl.uniform3f(TileShader.atmosphereColorLoc, TileShader.atmosphereColor.r / 255, TileShader.atmosphereColor.g / 255, TileShader.atmosphereColor.b / 255);
-        } else {
-            gl.uniform3f(TileShader.atmosphereColorLoc, 0, 0, 0);
-        }
-        gl.uniform3f(TileShader.centerWorldLoc, centerWorld.x, centerWorld.y, centerWorld.z);
+    gl.bindTexture(WEBGL.TEXTURE_2D, texture);
 
-        // "This would be clearer by making the 'centerWorld' parameter optional. Unfortunately, that's not allowed in C# 2.0"
-        if (centerWorld.lengthSq() > 0.001) {
-            var wvp = Matrix3d.multiplyMatrix(mvMat, renderContext.get_projection());
-            var centerScreen = wvp.transform(centerWorld);
-            gl.uniform3f(TileShader.centerScreenLoc, centerScreen.x, centerScreen.y, centerScreen.z);
-        } else {
-            gl.uniform3f(TileShader.centerScreenLoc, 0, 0, 0);
-        }
-        gl.uniformMatrix4fv(TileShader.mvMatLoc, false, mvMat.floatArray());
-        gl.uniformMatrix4fv(TileShader.projMatLoc, false, renderContext.get_projection().floatArray());
-        TileShader.sunPosition.normalize();
-        var mvInv = renderContext.get_view().clone();
-        mvInv.set_m41(0);
-        mvInv.set_m42(0);
-        mvInv.set_m43(0);
-        mvInv.set_m44(1);
-        var sp = Vector3d._transformCoordinate(TileShader.sunPosition, mvInv);
-        sp.normalize();
-        gl.uniform3f(TileShader.sunLoc, -sp.x, -sp.y, -sp.z);
-        gl.uniform1i(TileShader.sampLoc, 0);
-        if (renderContext.space || noDepth) {
-            gl.disable(WEBGL.DEPTH_TEST);
-        } else {
-            gl.enable(WEBGL.DEPTH_TEST);
-        }
-        disableVertexAttribArrays(gl);
-        gl.bindBuffer(WEBGL.ARRAY_BUFFER, vertex);
-        gl.enableVertexAttribArray(TileShader.vertLoc);
-        gl.enableVertexAttribArray(TileShader.textureLoc);
-        gl.vertexAttribPointer(TileShader.vertLoc, 3, WEBGL.FLOAT, false, 20, 0);
-        gl.vertexAttribPointer(TileShader.textureLoc, 2, WEBGL.FLOAT, false, 20, 12);
-        gl.activeTexture(WEBGL.TEXTURE0);
-        gl.bindTexture(WEBGL.TEXTURE_2D, texture);
-        gl.bindBuffer(WEBGL.ELEMENT_ARRAY_BUFFER, index);
-        gl.texParameteri(WEBGL.TEXTURE_2D, WEBGL.TEXTURE_MIN_FILTER, smooth ? WEBGL.LINEAR_MIPMAP_NEAREST : WEBGL.NEAREST_MIPMAP_NEAREST);
-        gl.texParameteri(WEBGL.TEXTURE_2D, WEBGL.TEXTURE_MAG_FILTER, smooth ? WEBGL.LINEAR : WEBGL.NEAREST);
-        gl.enable(WEBGL.BLEND);
-        if (noDepth) {
-            gl.blendFunc(WEBGL.SRC_ALPHA, WEBGL.ONE);
-        } else {
-            gl.blendFunc(WEBGL.SRC_ALPHA, WEBGL.ONE_MINUS_SRC_ALPHA);
-        }
+    // "This would be clearer by making the 'centerWorld' parameter optional. Unfortunately, that's not allowed in C# 2.0"
+    if (centerWorld.lengthSq() > 0.001) {
+        var centerScreen = TileShader._WVP.transform(centerWorld);
+        gl.uniform3f(TileShader.centerScreenLoc, centerScreen.x, centerScreen.y, centerScreen.z);
+    } else {
+        gl.uniform3f(TileShader.centerScreenLoc, 0, 0, 0);
+    }
+    gl.uniform3f(TileShader.centerWorldLoc, centerWorld.x, centerWorld.y, centerWorld.z);
+
+    gl.bindBuffer(WEBGL.ARRAY_BUFFER, vertexBuffer);
+    if (texture._tileSmooth != TileShader._smooth) {
+        gl.texParameteri(WEBGL.TEXTURE_2D, WEBGL.TEXTURE_MIN_FILTER, TileShader._smooth ? WEBGL.LINEAR_MIPMAP_NEAREST : WEBGL.NEAREST_MIPMAP_NEAREST);
+        gl.texParameteri(WEBGL.TEXTURE_2D, WEBGL.TEXTURE_MAG_FILTER, TileShader._smooth ? WEBGL.LINEAR : WEBGL.NEAREST);
+        texture._tileSmooth = TileShader._smooth;
+    }
+    gl.vertexAttribPointer(TileShader.vertLoc, 3, WEBGL.FLOAT, false, 20, 0);
+    gl.vertexAttribPointer(TileShader.textureLoc, 2, WEBGL.FLOAT, false, 20, 12);
+};
+
+TileShader.drawPart = function (renderContext, indexBuffer, indexCount) {
+    var gl = renderContext.gl;
+    if (!gl) return;
+
+    gl.bindBuffer(WEBGL.ELEMENT_ARRAY_BUFFER, indexBuffer);
+    gl.drawElements(WEBGL.TRIANGLES, indexCount, WEBGL.UNSIGNED_SHORT, 0);
+};
+
+TileShader.use = function (renderContext, vertex, index, texture, opacity, noDepth, centerWorld, smooth = true) {
+    TileShader.begin(renderContext, opacity, noDepth, smooth);
+    TileShader.bindTile(renderContext, vertex, texture, centerWorld);
+
+    if (index != null && renderContext.gl != null) {
+        renderContext.gl.bindBuffer(WEBGL.ELEMENT_ARRAY_BUFFER, index);
     }
 };
 
@@ -1767,6 +1563,7 @@ FitsShader.max = 0;
 FitsShader.transparentBlack = false;
 FitsShader.containsBlanks = false;
 FitsShader.scaleType = 0;
+FitsShader._WVP = null;
 
 FitsShader.init = function (renderContext) {
     var gl = renderContext.gl;
@@ -1849,40 +1646,17 @@ FitsShader.init = function (renderContext) {
 
         void main(void) {
             if(length(uCenterScreen) > 0.0000001) {
-                gl_Position = uPMatrix * uMVMatrix * vec4(aVertexPosition, 0.0) + vec4(uCenterScreen, 1.0);
+                    gl_Position = uPMatrix * uMVMatrix * vec4(aVertexPosition, 0.0) + vec4(uCenterScreen, 1.0);
             } else {
-                gl_Position = uPMatrix * uMVMatrix * vec4(aVertexPosition, 1.0);
+                    gl_Position = uPMatrix * uMVMatrix * vec4(aVertexPosition, 1.0);
             }
 
             vTextureCoord = aTextureCoord;
         }
     `;
 
-    FitsShader._frag = gl.createShader(WEBGL.FRAGMENT_SHADER);
-    gl.shaderSource(FitsShader._frag, fragShaderText);
-    gl.compileShader(FitsShader._frag);
-    var stat = gl.getShaderParameter(FitsShader._frag, WEBGL.COMPILE_STATUS);
-    if (!stat) {
-        var errorF = gl.getShaderInfoLog(FitsShader._frag);
-        console.log(errorF);
-    }
-    FitsShader._vert = gl.createShader(WEBGL.VERTEX_SHADER);
-    gl.shaderSource(FitsShader._vert, vertexShaderText);
-    gl.compileShader(FitsShader._vert);
-    var stat1 = gl.getShaderParameter(FitsShader._vert, WEBGL.COMPILE_STATUS);
-    if (!stat1) {
-        var errorV = gl.getShaderInfoLog(FitsShader._vert);
-        console.log(errorV);
-    }
-    FitsShader._prog = gl.createProgram();
-    gl.attachShader(FitsShader._prog, FitsShader._vert);
-    gl.attachShader(FitsShader._prog, FitsShader._frag);
-    gl.linkProgram(FitsShader._prog);
-    var linkSuccess = gl.getProgramParameter(FitsShader._prog, WEBGL.LINK_STATUS);
-    if (!linkSuccess) {
-        var errorP = gl.getProgramInfoLog(FitsShader._prog);
-        console.log(errorP);
-    }
+    setupShadersAndProgram(FitsShader, gl, vertexShaderText, fragShaderText);
+
     gl.useProgram(FitsShader._prog);
     FitsShader.vertLoc = gl.getAttribLocation(FitsShader._prog, 'aVertexPosition');
     FitsShader.textureLoc = gl.getAttribLocation(FitsShader._prog, 'aTextureCoord');
@@ -1902,68 +1676,111 @@ FitsShader.init = function (renderContext) {
     FitsShader.opacityLoc = gl.getUniformLocation(FitsShader._prog, 'opacity');
     set_tileUvMultiple(1);
     set_tileDemEnabled(true);
+    gl.uniform1i(FitsShader.sampLoc, 0);
+    gl.uniform1i(FitsShader.colorLoc, 1);
     gl.enable(WEBGL.BLEND);
     gl.blendFunc(WEBGL.SRC_ALPHA, WEBGL.ONE_MINUS_SRC_ALPHA);
     FitsShader.initialized = true;
 };
 
-FitsShader.use = function (renderContext, vertex, index, texture, opacity, noDepth, centerWorld, smooth=false) {
+FitsShader.begin = function (renderContext, opacity, noDepth, fitsProperties, smooth = true) {
+    var gl = renderContext.gl;
+    if (!gl) return;
+
+    if (!FitsShader.initialized) {
+        FitsShader.init(renderContext);
+    }
+    gl.useProgram(FitsShader._prog);
+    FitsShader._smooth = smooth;
+
+    ColorMapContainer.bindColorMapTexture(gl, fitsProperties.colorMapName);
+
+    gl.activeTexture(WEBGL.TEXTURE0);
+
+    var mvMat = Matrix3d.multiplyMatrix(renderContext.get_world(), renderContext.get_view());
+    FitsShader._WVP = Matrix3d.multiplyMatrix(mvMat, renderContext.get_projection());
+    gl.uniform1f(FitsShader.opacityLoc, opacity);
+    gl.uniformMatrix4fv(FitsShader.mvMatLoc, false, mvMat.floatArray());
+    gl.uniformMatrix4fv(FitsShader.projMatLoc, false, renderContext.get_projection().floatArray());
+
+    gl.uniform1f(FitsShader.blank, fitsProperties.blankValue);
+    gl.uniform1f(FitsShader.bzero, fitsProperties.bZero);
+    gl.uniform1f(FitsShader.bscale, fitsProperties.bScale);
+    gl.uniform1f(FitsShader.minLoc, fitsProperties.lowerCut);
+    gl.uniform1f(FitsShader.maxLoc, fitsProperties.upperCut);
+    gl.uniform1i(FitsShader.transparentBlackLoc, fitsProperties.transparentBlack);
+    gl.uniform1i(FitsShader.containsBlanksLoc, fitsProperties.containsBlanks);
+    gl.uniform1i(FitsShader.scalingLocation, fitsProperties.scaleType);
+
+    disableVertexAttribArrays(gl);
+    gl.enableVertexAttribArray(FitsShader.vertLoc);
+    gl.enableVertexAttribArray(FitsShader.textureLoc);
+
+    gl.enable(WEBGL.BLEND);
+    if (renderContext.space || noDepth) {
+        gl.disable(WEBGL.DEPTH_TEST);
+    } else {
+        gl.enable(WEBGL.DEPTH_TEST);
+    }
+    if (noDepth) {
+        gl.blendFunc(WEBGL.SRC_ALPHA, WEBGL.ONE);
+    } else {
+        gl.blendFunc(WEBGL.SRC_ALPHA, WEBGL.ONE_MINUS_SRC_ALPHA);
+    }
+
+};
+
+FitsShader.bindTile = function (renderContext, vertexBuffer, texture, centerWorld) {
+    var gl = renderContext.gl;
+    if (!gl) return;
+
     if (texture == null) {
         texture = Texture.getEmpty();
     }
-    var gl = renderContext.gl;
-    if (gl != null) {
-        if (!FitsShader.initialized) {
-            FitsShader.init(renderContext);
-        }
-        gl.useProgram(FitsShader._prog);
-        var mvMat = Matrix3d.multiplyMatrix(renderContext.get_world(), renderContext.get_view());
-        gl.uniform1f(FitsShader.opacityLoc, opacity);
-        gl.uniformMatrix4fv(FitsShader.mvMatLoc, false, mvMat.floatArray());
-        gl.uniformMatrix4fv(FitsShader.projMatLoc, false, renderContext.get_projection().floatArray());
+    gl.bindTexture(WEBGL.TEXTURE_2D, texture);
 
-        // "This would be clearer by making the 'centerWorld' parameter optional. Unfortunately, that's not allowed in C# 2.0"
-        if (centerWorld.lengthSq() > 0.001) {
-            var wvp = Matrix3d.multiplyMatrix(mvMat, renderContext.get_projection());
-            var centerScreen = wvp.transform(centerWorld);
-            gl.uniform3f(FitsShader.centerScreenLoc, centerScreen.x, centerScreen.y, centerScreen.z);
-        } else {
-            gl.uniform3f(FitsShader.centerScreenLoc, 0, 0, 0);
-        }
+    // "This would be clearer by making the 'centerWorld' parameter optional. Unfortunately, that's not allowed in C# 2.0"
+    if (centerWorld.lengthSq() > 0.001) {
+        var centerScreen = FitsShader._WVP.transform(centerWorld);
+        gl.uniform3f(FitsShader.centerScreenLoc, centerScreen.x, centerScreen.y, centerScreen.z);
+    } else {
+        gl.uniform3f(FitsShader.centerScreenLoc, 0, 0, 0);
+    }
 
-        gl.uniform1i(FitsShader.sampLoc, 0);
-        gl.uniform1i(FitsShader.colorLoc, 1);
-        gl.uniform1f(FitsShader.blank, FitsShader.blankValue);
-        gl.uniform1f(FitsShader.bzero, FitsShader.bZero);
-        gl.uniform1f(FitsShader.bscale, FitsShader.bScale);
-        gl.uniform1f(FitsShader.minLoc, FitsShader.min);
-        gl.uniform1f(FitsShader.maxLoc, FitsShader.max);
-        gl.uniform1i(FitsShader.transparentBlackLoc, FitsShader.transparentBlack);
-        gl.uniform1i(FitsShader.containsBlanksLoc, FitsShader.containsBlanks);
-        gl.uniform1i(FitsShader.scalingLocation, FitsShader.scaleType);
-        if (renderContext.space || noDepth) {
-            gl.disable(WEBGL.DEPTH_TEST);
-        } else {
-            gl.enable(WEBGL.DEPTH_TEST);
-        }
-        disableVertexAttribArrays(gl);
-        gl.bindBuffer(WEBGL.ARRAY_BUFFER, vertex);
-        gl.enableVertexAttribArray(FitsShader.vertLoc);
-        gl.enableVertexAttribArray(FitsShader.textureLoc);
-        gl.vertexAttribPointer(FitsShader.vertLoc, 3, WEBGL.FLOAT, false, 20, 0);
-        gl.vertexAttribPointer(FitsShader.textureLoc, 2, WEBGL.FLOAT, false, 20, 12);
-        gl.activeTexture(WEBGL.TEXTURE0);
-        gl.bindTexture(WEBGL.TEXTURE_2D, texture);
-        gl.bindBuffer(WEBGL.ELEMENT_ARRAY_BUFFER, index);
-        var filter = renderContext._floatLinear && smooth ? WEBGL.LINEAR : WEBGL.NEAREST;
+    gl.bindBuffer(WEBGL.ARRAY_BUFFER, vertexBuffer);
+    if (texture._fitsSmooth != FitsShader._smooth) {
+        var filter = renderContext._floatLinear && FitsShader._smooth ? WEBGL.LINEAR : WEBGL.NEAREST;
         gl.texParameteri(WEBGL.TEXTURE_2D, WEBGL.TEXTURE_MIN_FILTER, filter);
         gl.texParameteri(WEBGL.TEXTURE_2D, WEBGL.TEXTURE_MAG_FILTER, filter);
-        gl.enable(WEBGL.BLEND);
-        if (noDepth) {
-            gl.blendFunc(WEBGL.SRC_ALPHA, WEBGL.ONE);
-        } else {
-            gl.blendFunc(WEBGL.SRC_ALPHA, WEBGL.ONE_MINUS_SRC_ALPHA);
-        }
+        texture._fitsSmooth = FitsShader._smooth;
+    }
+    gl.vertexAttribPointer(FitsShader.vertLoc, 3, WEBGL.FLOAT, false, 20, 0);
+    gl.vertexAttribPointer(FitsShader.textureLoc, 2, WEBGL.FLOAT, false, 20, 12);
+};
+
+FitsShader.drawPart = function (renderContext, indexBuffer, indexCount) {
+    var gl = renderContext.gl;
+    if (!gl) return;
+
+    gl.bindBuffer(WEBGL.ELEMENT_ARRAY_BUFFER, indexBuffer);
+    gl.drawElements(WEBGL.TRIANGLES, indexCount, WEBGL.UNSIGNED_SHORT, 0);
+};
+
+FitsShader.use = function (renderContext, vertex, index, texture, opacity, noDepth, centerWorld, smooth = false) {
+    var fitsProperties = {
+        lowerCut: FitsShader.min,
+        upperCut: FitsShader.max,
+        containsBlanks: FitsShader.containsBlanks,
+        blankValue: FitsShader.blankValue,
+        bZero: FitsShader.bZero,
+        bScale: FitsShader.bScale,
+        scaleType: FitsShader.scaleType,
+        transparentBlack: FitsShader.transparentBlack
+    };
+    FitsShader.begin(renderContext, opacity, noDepth, fitsProperties, smooth);
+    FitsShader.bindTile(renderContext, vertex, texture, centerWorld);
+    if (index != null && renderContext.gl != null) {
+        renderContext.gl.bindBuffer(WEBGL.ELEMENT_ARRAY_BUFFER, index);
     }
 };
 
@@ -2015,25 +1832,8 @@ ImageShader.init = function (renderContext) {
         }
     `;
 
-    ImageShader._frag = gl.createShader(WEBGL.FRAGMENT_SHADER);
-    gl.shaderSource(ImageShader._frag, fragShaderText);
-    gl.compileShader(ImageShader._frag);
-    var stat = gl.getShaderParameter(ImageShader._frag, WEBGL.COMPILE_STATUS);
-    if (!stat) {
-        var errorF = gl.getShaderInfoLog(ImageShader._frag);
-    }
-    ImageShader._vert = gl.createShader(WEBGL.VERTEX_SHADER);
-    gl.shaderSource(ImageShader._vert, vertexShaderText);
-    gl.compileShader(ImageShader._vert);
-    var stat1 = gl.getShaderParameter(ImageShader._vert, WEBGL.COMPILE_STATUS);
-    if (!stat1) {
-        var errorV = gl.getShaderInfoLog(ImageShader._vert);
-    }
-    ImageShader._prog = gl.createProgram();
-    gl.attachShader(ImageShader._prog, ImageShader._vert);
-    gl.attachShader(ImageShader._prog, ImageShader._frag);
-    gl.linkProgram(ImageShader._prog);
-    var errcode = gl.getProgramParameter(ImageShader._prog, WEBGL.LINK_STATUS);
+    setupShadersAndProgram(ImageShader, gl, vertexShaderText, fragShaderText);
+
     gl.useProgram(ImageShader._prog);
     ImageShader.vertLoc = gl.getAttribLocation(ImageShader._prog, 'aVertexPosition');
     ImageShader.textureLoc = gl.getAttribLocation(ImageShader._prog, 'aTextureCoord');
@@ -2048,7 +1848,7 @@ ImageShader.init = function (renderContext) {
     ImageShader.initialized = true;
 };
 
-ImageShader.use = function (renderContext, vertex, index, texture, opacity, noDepth, smooth=true) {
+ImageShader.use = function (renderContext, vertex, index, texture, opacity, noDepth, smooth = true) {
     if (texture == null) {
         texture = Texture.getEmpty();
     }
@@ -2136,25 +1936,8 @@ ImageShader2.init = function (renderContext) {
         }
     `;
 
-    ImageShader2._frag = gl.createShader(WEBGL.FRAGMENT_SHADER);
-    gl.shaderSource(ImageShader2._frag, fragShaderText);
-    gl.compileShader(ImageShader2._frag);
-    var stat = gl.getShaderParameter(ImageShader2._frag, WEBGL.COMPILE_STATUS);
-    if (!stat) {
-        var errorF = gl.getShaderInfoLog(ImageShader2._frag);
-    }
-    ImageShader2._vert = gl.createShader(WEBGL.VERTEX_SHADER);
-    gl.shaderSource(ImageShader2._vert, vertexShaderText);
-    gl.compileShader(ImageShader2._vert);
-    var stat1 = gl.getShaderParameter(ImageShader2._vert, WEBGL.COMPILE_STATUS);
-    if (!stat1) {
-        var errorV = gl.getShaderInfoLog(ImageShader2._vert);
-    }
-    ImageShader2._prog = gl.createProgram();
-    gl.attachShader(ImageShader2._prog, ImageShader2._vert);
-    gl.attachShader(ImageShader2._prog, ImageShader2._frag);
-    gl.linkProgram(ImageShader2._prog);
-    var errcode = gl.getProgramParameter(ImageShader2._prog, WEBGL.LINK_STATUS);
+    setupShadersAndProgram(ImageShader2, gl, vertexShaderText, fragShaderText);
+
     gl.useProgram(ImageShader2._prog);
     ImageShader2.vertLoc = gl.getAttribLocation(ImageShader2._prog, 'aVertexPosition');
     ImageShader2.textureLoc = gl.getAttribLocation(ImageShader2._prog, 'aTextureCoord');
@@ -2258,19 +2041,8 @@ SpriteShader.init = function (renderContext) {
         }
     `;
 
-    SpriteShader._frag = gl.createShader(WEBGL.FRAGMENT_SHADER);
-    gl.shaderSource(SpriteShader._frag, fragShaderText);
-    gl.compileShader(SpriteShader._frag);
-    var stat = gl.getShaderParameter(SpriteShader._frag, WEBGL.COMPILE_STATUS);
-    SpriteShader._vert = gl.createShader(WEBGL.VERTEX_SHADER);
-    gl.shaderSource(SpriteShader._vert, vertexShaderText);
-    gl.compileShader(SpriteShader._vert);
-    var stat1 = gl.getShaderParameter(SpriteShader._vert, WEBGL.COMPILE_STATUS);
-    SpriteShader._prog = gl.createProgram();
-    gl.attachShader(SpriteShader._prog, SpriteShader._vert);
-    gl.attachShader(SpriteShader._prog, SpriteShader._frag);
-    gl.linkProgram(SpriteShader._prog);
-    var errcode = gl.getProgramParameter(SpriteShader._prog, WEBGL.LINK_STATUS);
+    setupShadersAndProgram(SpriteShader, gl, vertexShaderText, fragShaderText);
+
     gl.useProgram(SpriteShader._prog);
     SpriteShader.vertLoc = gl.getAttribLocation(SpriteShader._prog, 'aVertexPosition');
     SpriteShader.textureLoc = gl.getAttribLocation(SpriteShader._prog, 'aTextureCoord');
@@ -2286,7 +2058,7 @@ SpriteShader.init = function (renderContext) {
     SpriteShader.initialized = true;
 };
 
-SpriteShader.use = function (renderContext, vertex, texture, opacity=1) {
+SpriteShader.use = function (renderContext, vertex, texture, opacity = 1) {
     if (texture == null) {
         texture = Texture.getEmpty();
     }
@@ -2364,19 +2136,8 @@ ShapeSpriteShader.init = function (renderContext) {
         }
     `;
 
-    ShapeSpriteShader._frag = gl.createShader(WEBGL.FRAGMENT_SHADER);
-    gl.shaderSource(ShapeSpriteShader._frag, fragShaderText);
-    gl.compileShader(ShapeSpriteShader._frag);
-    var stat = gl.getShaderParameter(ShapeSpriteShader._frag, WEBGL.COMPILE_STATUS);
-    ShapeSpriteShader._vert = gl.createShader(WEBGL.VERTEX_SHADER);
-    gl.shaderSource(ShapeSpriteShader._vert, vertexShaderText);
-    gl.compileShader(ShapeSpriteShader._vert);
-    var stat1 = gl.getShaderParameter(ShapeSpriteShader._vert, WEBGL.COMPILE_STATUS);
-    ShapeSpriteShader._prog = gl.createProgram();
-    gl.attachShader(ShapeSpriteShader._prog, ShapeSpriteShader._vert);
-    gl.attachShader(ShapeSpriteShader._prog, ShapeSpriteShader._frag);
-    gl.linkProgram(ShapeSpriteShader._prog);
-    var errcode = gl.getProgramParameter(ShapeSpriteShader._prog, WEBGL.LINK_STATUS);
+    setupShadersAndProgram(ShapeSpriteShader, gl, vertexShaderText, fragShaderText);
+
     gl.useProgram(ShapeSpriteShader._prog);
     ShapeSpriteShader.vertLoc = gl.getAttribLocation(ShapeSpriteShader._prog, 'aVertexPosition');
     ShapeSpriteShader.colorLoc = gl.getAttribLocation(ShapeSpriteShader._prog, 'aColor');
@@ -2389,7 +2150,7 @@ ShapeSpriteShader.init = function (renderContext) {
     ShapeSpriteShader.initialized = true;
 };
 
-ShapeSpriteShader.use = function (renderContext, vertex, opacity=1) {
+ShapeSpriteShader.use = function (renderContext, vertex, opacity = 1) {
     var gl = renderContext.gl;
     if (gl != null) {
         if (!ShapeSpriteShader.initialized) {
@@ -2433,28 +2194,26 @@ TextShader.textureCount = 1;
 TextShader.init = function (renderContext) {
     var gl = renderContext.gl;
 
-    var versionDeclaration = useGlVersion2 ? "#version 300 es" : "";
-    var vertexInKeyword = useGlVersion2 ? "in" : "attribute";
-    var vertexOutKeyword = useGlVersion2 ? "out" : "varying";
+    var keywords = shaderKeywords(useGlVersion2);
 
     let fragShaderText;
     if (useGlVersion2) {
-        fragShaderText = 
-          `#version 300 es
-          precision mediump sampler2DArray;
-          precision mediump float;
+        fragShaderText =
+        `#version 300 es
+         precision mediump sampler2DArray;
+         precision mediump float;
 
-          in vec2 vTextureCoord;
-          in float vTextureLayer;
-          uniform vec4 uColor;
-          uniform sampler2DArray uSampler;
+         in vec2 vTextureCoord;
+         in float vTextureLayer;
+         uniform vec4 uColor;
+         uniform sampler2DArray uSampler;
 
-          out vec4 fragColor;
+         out vec4 fragColor;
 
-          void main(void) {
-              vec4 texColor = texture(uSampler, vec3(vTextureCoord.s, vTextureCoord.t, vTextureLayer));
-              fragColor = uColor * texColor;
-          }
+         void main(void) {
+             vec4 texColor = texture(uSampler, vec3(vTextureCoord.s, vTextureCoord.t, vTextureLayer));
+             fragColor = uColor * texColor;
+         }
         `;
     } else {
 
@@ -2467,41 +2226,41 @@ TextShader.init = function (renderContext) {
         // Thus the workaround is to use the index in a Kronecker delta (with a bit of leeway) to only sample the relevant texture 
         var sampleTextureText = "";
         for (let i = 0; i < TextShader.textureCount; i++) {
-            sampleTextureText += `if (delta(vTextureLayer, ${i}.0, 0.1) > 0.0) {\n    texColor += texture2D(uSampler[${i}], vTextureCoord);\n}\n`;
+            sampleTextureText += `if (delta(vTextureLayer, ${i}.0, 0.1) > 0.0) {\n        texColor += texture2D(uSampler[${i}], vTextureCoord);\n}\n`;
         }
 
         fragShaderText = `
-          precision mediump float;
+            precision mediump float;
 
-          varying vec2 vTextureCoord;
-          varying float vTextureLayer;
-          uniform vec4 uColor;
-          uniform sampler2D uSampler[${TextShader.textureCount}];
+            varying vec2 vTextureCoord;
+            varying float vTextureLayer;
+            uniform vec4 uColor;
+            uniform sampler2D uSampler[${TextShader.textureCount}];
 
-          float delta(float x, float target, float epsilon) {
-              return step(target - epsilon, x) * step(x, target + epsilon);
-          }
+            float delta(float x, float target, float epsilon) {
+                return step(target - epsilon, x) * step(x, target + epsilon);
+            }
 
-          void main(void) {
-              int index = int(vTextureLayer);
-              vec4 texColor = vec4(0.0);
-              ${sampleTextureText};
-              gl_FragColor = uColor * texColor;
-          }
+            void main(void) {
+                int index = int(vTextureLayer);
+                vec4 texColor = vec4(0.0);
+                ${sampleTextureText};
+                gl_FragColor = uColor * texColor;
+            }
         `;
     }
 
     const vertexShaderText = `\
-        ${versionDeclaration}
-        ${vertexInKeyword} vec3 aVertexPosition;
-        ${vertexInKeyword} vec2 aTextureCoord;
-        ${vertexInKeyword} float aTextureLayer;
+        ${keywords.versionDeclaration}
+        ${keywords.vertexIn} vec3 aVertexPosition;
+        ${keywords.vertexIn} vec2 aTextureCoord;
+        ${keywords.vertexIn} float aTextureLayer;
 
         uniform mat4 uMVMatrix;
         uniform mat4 uPMatrix;
 
-        ${vertexOutKeyword} vec2 vTextureCoord;
-        ${vertexOutKeyword} float vTextureLayer;
+        ${keywords.vertexOut} vec2 vTextureCoord;
+        ${keywords.vertexOut} float vTextureLayer;
 
         void main(void) {
             gl_Position = uPMatrix * uMVMatrix * vec4(aVertexPosition, 1.0);
@@ -2510,31 +2269,8 @@ TextShader.init = function (renderContext) {
         }
     `;
 
-    TextShader._frag = gl.createShader(WEBGL.FRAGMENT_SHADER);
-    gl.shaderSource(TextShader._frag, fragShaderText);
-    gl.compileShader(TextShader._frag);
-    var stat = gl.getShaderParameter(TextShader._frag, WEBGL.COMPILE_STATUS);
-    if (!stat) {
-        var errorF = gl.getShaderInfoLog(TextShader._frag);
-        console.log(errorF);
-    }
-    TextShader._vert = gl.createShader(WEBGL.VERTEX_SHADER);
-    gl.shaderSource(TextShader._vert, vertexShaderText);
-    gl.compileShader(TextShader._vert);
-    var stat1 = gl.getShaderParameter(TextShader._vert, WEBGL.COMPILE_STATUS);
-    if (!stat1) {
-        var errorV = gl.getShaderInfoLog(TextShader._vert);
-        console.log(errorV);
-    }
-    TextShader._prog = gl.createProgram();
-    gl.attachShader(TextShader._prog, TextShader._vert);
-    gl.attachShader(TextShader._prog, TextShader._frag);
-    gl.linkProgram(TextShader._prog);
-    var linkSuccess = gl.getProgramParameter(TextShader._prog, WEBGL.LINK_STATUS);
-    if (!linkSuccess) {
-        var errorP = gl.getProgramInfoLog(TextShader._prog);
-        console.log(errorP);
-    }
+    setupShadersAndProgram(TextShader, gl, vertexShaderText, fragShaderText);
+
     gl.useProgram(TextShader._prog);
     TextShader.vertLoc = gl.getAttribLocation(TextShader._prog, 'aVertexPosition');
     TextShader.textureLoc = gl.getAttribLocation(TextShader._prog, 'aTextureCoord');
@@ -2563,7 +2299,7 @@ TextShader.set_textureCount = function (number) {
     }
 }
 
-TextShader.use = function (renderContext, vertex, texture, color, opacity=1) {
+TextShader.use = function (renderContext, vertex, texture, color, opacity = 1) {
     if (texture == null) {
         texture = TextureArray.getEmpty();
     }
@@ -2639,130 +2375,45 @@ FilledCircleShader.init = function (renderContext) {
     var derivatives = useGlVersion2 || gl.getExtension("OES_standard_derivatives");
     var borderWidth = derivatives ? "fwidth(r)" : "0.012";
     var extensionDeclaration = (derivatives && !useGlVersion2) ? "#extension GL_OES_standard_derivatives : enable" : "";
-    var versionDeclaration = useGlVersion2 ? "#version 300 es" : "";
-    var fragInKeyword = useGlVersion2 ? "in" : "varying";
+    var keywords = shaderKeywords(useGlVersion2);
     var fragOutDeclaration = useGlVersion2 ? "out vec4 fragColor;" : "";
     var fragOutVar = useGlVersion2 ? "fragColor" : "gl_FragColor";
-    var vertexInKeyword = useGlVersion2 ? "in" : "attribute";
-    var vertexOutKeyword = useGlVersion2 ? "out" : "varying";
 
     var fragShaderText = `\
-        ${versionDeclaration}
+        ${keywords.versionDeclaration}
         ${extensionDeclaration}
         precision mediump float;
-        ${fragInKeyword} vec4 vColor;
+        ${keywords.fragmentIn} vec4 vColor;
         ${fragOutDeclaration}
         uniform float opacity;
         uniform float border;
 
         void main() {
-          vec2 p = gl_PointCoord - vec2(0.5);
-          float r = length(p);
-          float borderWidth = ${borderWidth};
+            vec2 p = gl_PointCoord - vec2(0.5);
+            float r = length(p);
+            float borderWidth = ${borderWidth};
 
-          float core = smoothstep(0.50, 0.30, r);
-          vec3 col = vColor.rgb * mix(0.85, 1.15, core);
-          float alpha = 1.0;
-          if (border > 0.5)
-          {
-              float borderMix = smoothstep(0.40 - borderWidth, 0.40 + borderWidth, r);
-              col = mix(col, vec3(0.0), borderMix);
-              alpha = 1.0 - smoothstep(0.50 - borderWidth, 0.50 + borderWidth, r);
-          }
-          else
-          {
-              alpha = smoothstep(0.50, 0.46, r);
-          }
+            float core = smoothstep(0.50, 0.30, r);
+            vec3 col = vColor.rgb * mix(0.85, 1.15, core);
+            float alpha = 1.0;
+            if (border > 0.5)
+            {
+                float borderMix = smoothstep(0.40 - borderWidth, 0.40 + borderWidth, r);
+                col = mix(col, vec3(0.0), borderMix);
+                alpha = 1.0 - smoothstep(0.50 - borderWidth, 0.50 + borderWidth, r);
+            }
+            else
+            {
+                alpha = smoothstep(0.50, 0.46, r);
+            }
 
-          ${fragOutVar} = vec4(col, opacity * alpha * vColor.a);
+            ${fragOutVar} = vec4(col, opacity * alpha * vColor.a);
         }
-      `;
-
-    // TODO: Aside from the version considerations necessitated by the fragment shader,
-    // this is the same as the TimeSeriesPointSpriteShader vertex shader.
-    // Maybe this can be extracted into a function that returns the shader text
-    // based on a (passed-in) version flag
-    var vertShaderText = `\
-      ${versionDeclaration}
-      ${vertexInKeyword} vec3 aVertexPosition;
-      ${vertexInKeyword} vec4 aVertexColor;
-      ${vertexInKeyword} vec2 aTime;
-      ${vertexInKeyword} float aPointSize;
-      ${vertexInKeyword} float aShow;
-      uniform mat4 uMVMatrix;
-      uniform mat4 uPMatrix;
-      uniform float jNow;
-      uniform vec3 cameraPosition;
-      uniform float decay;
-      uniform float scale;
-      uniform float minSize;
-      uniform float sky;
-      uniform float showFarSide;
-
-      ${vertexOutKeyword} lowp vec4 vColor;
-
-      void main(void)
-      {
-          float dotCam = dot( normalize(cameraPosition-aVertexPosition), normalize(aVertexPosition));
-          float dist = distance(aVertexPosition, cameraPosition);
-          gl_Position = uPMatrix * uMVMatrix * vec4(aVertexPosition, 1.0);
-          float dAlpha = aShow;
-
-          if ( dAlpha > 0.0 && decay > 0.0 )
-          {
-                  dAlpha = 1.0 - ((jNow - aTime.y) / decay);
-                  if (dAlpha > 1.0 )
-                  {
-                      dAlpha = 1.0;
-                  }
-          }
-
-          if ( showFarSide == 0.0 && (dotCam * sky) < 0.0 || (jNow < aTime.x && decay > 0.0))
-          {
-              vColor = vec4(0.0, 0.0, 0.0, 0.0);
-          }
-          else
-          {
-              vColor = vec4(aVertexColor.r, aVertexColor.g, aVertexColor.b, aVertexColor.a * dAlpha);
-          }
-
-          float lSize = scale;
-
-          if (scale < 0.0)
-          {
-              lSize = -scale;
-              dist = 1.0;
-          }
-
-          gl_PointSize = max(minSize, (lSize * ( aPointSize ) / dist));
-      }
     `;
 
-    FilledCircleShader._frag = gl.createShader(WEBGL.FRAGMENT_SHADER);
-    gl.shaderSource(FilledCircleShader._frag, fragShaderText);
-    gl.compileShader(FilledCircleShader._frag);
-    var fragStat = gl.getShaderParameter(FilledCircleShader._frag, WEBGL.COMPILE_STATUS);
-    if (!fragStat) {
-        var errorF = gl.getShaderInfoLog(FilledCircleShader._frag);
-        console.log(errorF);
-    }
-    FilledCircleShader._vert = gl.createShader(WEBGL.VERTEX_SHADER);
-    gl.shaderSource(FilledCircleShader._vert, vertShaderText);
-    gl.compileShader(FilledCircleShader._vert);
-    var vertStat = gl.getShaderParameter(FilledCircleShader._vert, WEBGL.COMPILE_STATUS);
-    if (!vertStat) {
-        var errorV = gl.getShaderInfoLog(FilledCircleShader._vert);
-        console.log(errorV);
-    }
-    FilledCircleShader._prog = gl.createProgram();
-    gl.attachShader(FilledCircleShader._prog, FilledCircleShader._vert);
-    gl.attachShader(FilledCircleShader._prog, FilledCircleShader._frag);
-    gl.linkProgram(FilledCircleShader._prog);
-    var linkSuccess = gl.getProgramParameter(FilledCircleShader._prog, WEBGL.LINK_STATUS);
-    if (!linkSuccess) {
-        var errorP = gl.getProgramInfoLog(FilledCircleShader._prog);
-        console.log(errorP);
-    }
+    var vertexShaderText = timeSeriesPointVertexShaderText(useGlVersion2, false);
+    setupShadersAndProgram(FilledCircleShader, gl, vertexShaderText, fragShaderText);
+
     gl.useProgram(FilledCircleShader._prog);
     FilledCircleShader.posLoc = gl.getAttribLocation(FilledCircleShader._prog, "aVertexPosition");
     FilledCircleShader.colorLoc = gl.getAttribLocation(FilledCircleShader._prog, "aVertexColor");
@@ -2871,139 +2522,46 @@ FilledCircleQuadShader.init = function (renderContext) {
     var derivatives = useGlVersion2 || gl.getExtension("OES_standard_derivatives");
     var borderWidth = derivatives ? "fwidth(r)" : "0.012";
     var extensionDeclaration = (derivatives && !useGlVersion2) ? "#extension GL_OES_standard_derivatives : enable" : "";
-    var versionDeclaration = useGlVersion2 ? "#version 300 es" : "";
-    var fragInKeyword = useGlVersion2 ? "in" : "varying";
+    var keywords = shaderKeywords(useGlVersion2);
     var fragOutDeclaration = useGlVersion2 ? "out vec4 fragColor;" : "";
     var fragOutVar = useGlVersion2 ? "fragColor" : "gl_FragColor";
-    var vertexInKeyword = useGlVersion2 ? "in" : "attribute";
-    var vertexOutKeyword = useGlVersion2 ? "out" : "varying";
 
     var fragShaderText = `\
-        ${versionDeclaration}
+        ${keywords.versionDeclaration}
         ${extensionDeclaration}
         precision mediump float;
-        ${fragInKeyword} vec4 vColor;
-        ${fragInKeyword} vec2 vTextureCoord;
+        ${keywords.fragmentIn} vec4 vColor;
+        ${keywords.fragmentIn} vec2 vTextureCoord;
         ${fragOutDeclaration}
         uniform float opacity;
         uniform float border;
 
         void main() {
-          vec2 p = vTextureCoord - vec2(0.5);
-          float r = length(p);
-          float borderWidth = ${borderWidth};
+            vec2 p = vTextureCoord - vec2(0.5);
+            float r = length(p);
+            float borderWidth = ${borderWidth};
 
-          float core = smoothstep(0.50, 0.30, r);
-          vec3 col = vColor.rgb * mix(0.85, 1.15, core);
-          float alpha = 1.0;
-          if (border > 0.5)
-          {
-              float borderMix = smoothstep(0.40 - borderWidth, 0.40 + borderWidth, r);
-              col = mix(col, vec3(0.0), borderMix);
-              alpha = 1.0 - smoothstep(0.50 - borderWidth, 0.50 + borderWidth, r);
-          }
-          else
-          {
-              alpha = smoothstep(0.50, 0.46, r);
-          }
+            float core = smoothstep(0.50, 0.30, r);
+            vec3 col = vColor.rgb * mix(0.85, 1.15, core);
+            float alpha = 1.0;
+            if (border > 0.5)
+            {
+                float borderMix = smoothstep(0.40 - borderWidth, 0.40 + borderWidth, r);
+                col = mix(col, vec3(0.0), borderMix);
+                alpha = 1.0 - smoothstep(0.50 - borderWidth, 0.50 + borderWidth, r);
+            }
+            else
+            {
+                alpha = smoothstep(0.50, 0.46, r);
+            }
 
-          ${fragOutVar} = vec4(col, opacity * alpha * vColor.a);
+            ${fragOutVar} = vec4(col, opacity * alpha * vColor.a);
         }
-      `;
-
-    // TODO: Aside from the version considerations necessitated by the fragment shader,
-    // this is the same as the TimeSeriesPointSpriteShader vertex shader.
-    // Maybe this can be extracted into a function that returns the shader text
-    // based on a (passed-in) version flag
-    var vertShaderText = `\
-      ${versionDeclaration}
-      ${vertexInKeyword} vec3 aVertexPosition;
-      ${vertexInKeyword} vec2 aTextureCoord;
-      ${vertexInKeyword} vec4 aVertexColor;
-      ${vertexInKeyword} vec2 aTime;
-      ${vertexInKeyword} float aPointSize;
-      ${vertexInKeyword} float aShow;
-      uniform mat4 uMVMatrix;
-      uniform mat4 uPMatrix;
-      uniform float jNow;
-      uniform vec3 cameraPosition;
-      uniform float decay;
-      uniform float scale;
-      uniform float minSize;
-      uniform float sky;
-      uniform float showFarSide;
-      uniform float viewportHeight;
-      uniform float viewportWidth;
-
-      ${vertexOutKeyword} lowp vec4 vColor;
-      ${vertexOutKeyword} vec2 vTextureCoord;
-
-      void main(void)
-      {
-          float dotCam = dot( normalize(cameraPosition-aVertexPosition), normalize(aVertexPosition));
-          float dist = distance(aVertexPosition, cameraPosition);
-          vec4 position = uPMatrix * uMVMatrix * vec4(aVertexPosition, 1.0);
-          float dAlpha = aShow;
-
-          if ( dAlpha > 0.0 && decay > 0.0 )
-          {
-                  dAlpha = 1.0 - ((jNow - aTime.y) / decay);
-                  if (dAlpha > 1.0 )
-                  {
-                      dAlpha = 1.0;
-                  }
-          }
-
-          if ( showFarSide == 0.0 && (dotCam * sky) < 0.0 || (jNow < aTime.x && decay > 0.0))
-          {
-              vColor = vec4(0.0, 0.0, 0.0, 0.0);
-          }
-          else
-          {
-              vColor = vec4(aVertexColor.r, aVertexColor.g, aVertexColor.b, aVertexColor.a * dAlpha);
-          }
-
-          float lSize = scale;
-
-          if (scale < 0.0)
-          {
-              lSize = -scale;
-              dist = 1.0;
-          }
-
-          float sideLength = max(minSize, (lSize * ( aPointSize ) / dist));
-          vec2 offset = 2.0 * sideLength * vec2((aTextureCoord.x - 0.5) / viewportWidth, (0.5 - aTextureCoord.y) / viewportHeight);
-          gl_Position = position + vec4(offset * position.w, 0.0, 0.0);
-
-          vTextureCoord = aTextureCoord;
-      }
     `;
 
-    FilledCircleQuadShader._frag = gl.createShader(WEBGL.FRAGMENT_SHADER);
-    gl.shaderSource(FilledCircleQuadShader._frag, fragShaderText);
-    gl.compileShader(FilledCircleQuadShader._frag);
-    var fragStat = gl.getShaderParameter(FilledCircleQuadShader._frag, WEBGL.COMPILE_STATUS);
-    if (!fragStat) {
-        var errorF = gl.getShaderInfoLog(FilledCircleQuadShader._frag);
-        console.log(errorF);
-    }
-    FilledCircleQuadShader._vert = gl.createShader(WEBGL.VERTEX_SHADER);
-    gl.shaderSource(FilledCircleQuadShader._vert, vertShaderText);
-    gl.compileShader(FilledCircleQuadShader._vert);
-    var vertStat = gl.getShaderParameter(FilledCircleQuadShader._vert, WEBGL.COMPILE_STATUS);
-    if (!vertStat) {
-        var errorV = gl.getShaderInfoLog(FilledCircleQuadShader._vert);
-        console.log(errorV);
-    }
-    FilledCircleQuadShader._prog = gl.createProgram();
-    gl.attachShader(FilledCircleQuadShader._prog, FilledCircleQuadShader._vert);
-    gl.attachShader(FilledCircleQuadShader._prog, FilledCircleQuadShader._frag);
-    gl.linkProgram(FilledCircleQuadShader._prog);
-    var linkSuccess = gl.getProgramParameter(FilledCircleQuadShader._prog, WEBGL.LINK_STATUS);
-    if (!linkSuccess) {
-        var errorP = gl.getProgramInfoLog(FilledCircleQuadShader._prog);
-        console.log(errorP);
-    }
+    var vertexShaderText = timeSeriesPointVertexShaderText(useGlVersion2, true);
+    setupShadersAndProgram(FilledCircleQuadShader, gl, vertexShaderText, fragShaderText);
+
     gl.useProgram(FilledCircleQuadShader._prog);
     FilledCircleQuadShader.vertLoc = gl.getAttribLocation(FilledCircleQuadShader._prog, "aVertexPosition");
     FilledCircleQuadShader.texLoc = gl.getAttribLocation(FilledCircleQuadShader._prog, "aTextureCoord");
@@ -3116,159 +2674,92 @@ FilledNGonShader.init = function (renderContext) {
     var borderWidth = derivatives ? "fwidth(r)" : "0.012";
     var extensionDeclaration = (derivatives && !useGlVersion2) ? "#extension GL_OES_standard_derivatives : enable" : "";
     var keywords = shaderKeywords(useGlVersion2);
-    var fragOutDeclaration = useGlVersion2 ? "out vec4 fragColor;" : ""; 
+    var fragOutDeclaration = useGlVersion2 ? "out vec4 fragColor;" : "";
     var fragOutVar = useGlVersion2 ? "fragColor" : "gl_FragColor";
-    
+
     var fragShaderText = `\
-      ${keywords.versionDeclaration}
-      ${extensionDeclaration}
-      precision mediump float;
-      ${keywords.fragmentInKeyword} vec4 vColor;
-      ${fragOutDeclaration}
-      uniform float opacity;
-      uniform float border;
-      uniform float n;
+        ${keywords.versionDeclaration}
+        ${extensionDeclaration}
+        precision mediump float;
+        ${keywords.fragmentIn} vec4 vColor;
+        ${fragOutDeclaration}
+        uniform float opacity;
+        uniform float border;
+        uniform float n;
 
-      // The idea here is that the complex roots of unity form a regular n-gon
-      // so we can use the canonical map into R^2 to get an n-gon in the plane.
-      // Additionally, if our point has standard position angle theta,
-      // the closest side will be the one between the two roots whose angles
-      // theta lies between
-  
-      // Also, for aesthetic reasons - the roots of unit n-gon always has a vertex at (1, 0)
-      // (corresponding to theta = 0).
-      // But we typically would prefer to always have a horizontal side along the bottom instead
-      // so we modify our angles to account for that
+        // The idea here is that the complex roots of unity form a regular n-gon
+        // so we can use the canonical map into R^2 to get an n-gon in the plane.
+        // Additionally, if our point has standard position angle theta,
+        // the closest side will be the one between the two roots whose angles
+        // theta lies between
+    
+        // Also, for aesthetic reasons - the roots of unit n-gon always has a vertex at (1, 0)
+        // (corresponding to theta = 0).
+        // But we typically would prefer to always have a horizontal side along the bottom instead
+        // so we modify our angles to account for that
 
-      mat2 rotate2d(float angle) {
-        float s = sin(angle);
-        float c = cos(angle);
-        return mat2(c, s, -s, c);
-      }
-
-      void main() {
-        float pi = 3.1415926;
-        float twoPi = 2.0 * pi;
-        float sliceSize = twoPi / n;
-        float rotation = 0.5 * (pi - sliceSize);
-        vec2 p = 2.0 * gl_PointCoord - vec2(1.0);  // [0, 1]^2 -> [-1, 1]^2
-        // y runs top-down, but we want bottom-up
-        p.y = -p.y;
-        p = rotate2d(rotation) * p;
-        float angle = mod(atan(p.y, p.x), twoPi);
-        
-        float k = floor(angle / sliceSize);
-        float mid = (k + 0.5) * sliceSize;
-        float apothem = cos(pi / n);
-        float r = 0.51 * dot(p, vec2(cos(mid), sin(mid))) / apothem;
-
-        float borderWidth = ${borderWidth};
-        float alpha = 1.0;
-        float core = smoothstep(0.50, 0.30, r);
-        vec3 col = vColor.rgb * mix(0.85, 1.15, core);
-        if (border > 0.5) 
-        {
-          float borderMix = smoothstep(0.40 - borderWidth, 0.40 + borderWidth, r);
-          col = mix(col, vec3(0.0), borderMix);
-          alpha = 1.0 - smoothstep(0.50 - borderWidth, 0.50 + borderWidth, r);
-        }
-        else
-        {
-          alpha = smoothstep(0.5, 0.46, r);
+        mat2 rotate2d(float angle) {
+            float s = sin(angle);
+            float c = cos(angle);
+            return mat2(c, s, -s, c);
         }
 
-        ${fragOutVar} = vec4(col, opacity * alpha * vColor.a);
-      }
+        void main() {
+            float pi = 3.1415926;
+            float twoPi = 2.0 * pi;
+            float sliceSize = twoPi / n;
+            float rotation = 0.5 * (pi - sliceSize);
+            vec2 p = 2.0 * gl_PointCoord - vec2(1.0);    // [0, 1]^2 -> [-1, 1]^2
+            // y runs top-down, but we want bottom-up
+            p.y = -p.y;
+            p = rotate2d(rotation) * p;
+            float angle = mod(atan(p.y, p.x), twoPi);
+            
+            float k = floor(angle / sliceSize);
+            float mid = (k + 0.5) * sliceSize;
+            float apothem = cos(pi / n);
+            float r = 0.51 * dot(p, vec2(cos(mid), sin(mid))) / apothem;
+
+            float borderWidth = ${borderWidth};
+            float alpha = 1.0;
+            float core = smoothstep(0.50, 0.30, r);
+            vec3 col = vColor.rgb * mix(0.85, 1.15, core);
+            if (border > 0.5) 
+            {
+                float borderMix = smoothstep(0.40 - borderWidth, 0.40 + borderWidth, r);
+                col = mix(col, vec3(0.0), borderMix);
+                alpha = 1.0 - smoothstep(0.50 - borderWidth, 0.50 + borderWidth, r);
+            }
+            else
+            {
+                alpha = smoothstep(0.5, 0.46, r);
+            }
+
+            ${fragOutVar} = vec4(col, opacity * alpha * vColor.a);
+        }
     `;
 
-    // TODO: Aside from the version considerations necessitated by the fragment shader,
-    // this is the same as the TimeSeriesPointSpriteShader vertex shader.
-    // Maybe this can be extracted into a function that returns the shader text
-    // based on a (passed-in) version flag
-    var vertShaderText = `\
-      ${keywords.versionDeclaration}
-      ${keywords.vertexInKeyword} vec3 aVertexPosition;
-      ${keywords.vertexInKeyword} vec4 aVertexColor;
-      ${keywords.vertexInKeyword} vec2 aTime;
-      ${keywords.vertexInKeyword} float aPointSize;
-      ${keywords.vertexInKeyword} float aShow;
-      uniform mat4 uMVMatrix;
-      uniform mat4 uPMatrix;
-      uniform float jNow;
-      uniform vec3 cameraPosition;
-      uniform float decay;
-      uniform float scale;
-      uniform float minSize;
-      uniform float sky;
-      uniform float showFarSide;
-
-      ${keywords.vertexOutKeyword} lowp vec4 vColor;
-
-      void main(void)
-      {
-          float dotCam = dot( normalize(cameraPosition-aVertexPosition), normalize(aVertexPosition));
-          float dist = distance(aVertexPosition, cameraPosition);
-          gl_Position = uPMatrix * uMVMatrix * vec4(aVertexPosition, 1.0);
-          float dAlpha = aShow;
-
-          if ( dAlpha > 0.0 && decay > 0.0 )
-          {
-                  dAlpha = 1.0 - ((jNow - aTime.y) / decay);
-                  if (dAlpha > 1.0 )
-                  {
-                      dAlpha = 1.0;
-                  }
-          }
-
-          if ( showFarSide == 0.0 && (dotCam * sky) < 0.0 || (jNow < aTime.x && decay > 0.0))
-          {
-              vColor = vec4(0.0, 0.0, 0.0, 0.0);
-          }
-          else
-          {
-              vColor = vec4(aVertexColor.r, aVertexColor.g, aVertexColor.b, aVertexColor.a * dAlpha);
-          }
-
-          float lSize = scale;
-
-          if (scale < 0.0)
-          {
-              lSize = -scale;
-              dist = 1.0;
-          }
-
-          gl_PointSize = max(minSize, (lSize * ( aPointSize ) / dist));
-      }
-    `;
-
-    FilledNGonShader._frag = createFragmentShader(gl, fragShaderText);
-    displayShaderCompileError(gl, FilledNGonShader._frag);
-
-    FilledNGonShader._vert = createVertexShader(gl, vertShaderText);
-    displayShaderCompileError(gl, FilledNGonShader._vert);
-
-    var program = createProgram(gl, FilledNGonShader._vert, FilledNGonShader._frag);
-    FilledNGonShader._prog = program;
-    displayProgramLinkError(gl, program);
+    var vertexShaderText = timeSeriesPointVertexShaderText(useGlVersion2, false);
+    setupShadersAndProgram(FilledNGonShader, gl, vertexShaderText, fragShaderText);
 
     gl.useProgram(FilledNGonShader._prog);
-    FilledNGonShader.posLoc = gl.getAttribLocation(program, "aVertexPosition");
-    FilledNGonShader.colorLoc = gl.getAttribLocation(program, "aVertexColor");
-    FilledNGonShader.pointSizeLoc = gl.getAttribLocation(program, "aPointSize");
-    FilledNGonShader.timeLoc = gl.getAttribLocation(program, "aTime");
-    FilledNGonShader.showLoc = gl.getAttribLocation(program, "aShow");
-    FilledNGonShader.mvMatrixLoc = gl.getUniformLocation(program, "uMVMatrix");
-    FilledNGonShader.pMatrixLoc = gl.getUniformLocation(program, "uPMatrix");
-    FilledNGonShader.nowLoc = gl.getUniformLocation(program, "jNow");
-    FilledNGonShader.cameraPosLoc = gl.getUniformLocation(program, "cameraPosition");
-    FilledNGonShader.decayLoc = gl.getUniformLocation(program, "decay");
-    FilledNGonShader.scaleLoc = gl.getUniformLocation(program, "scale");
-    FilledNGonShader.minSizeLoc = gl.getUniformLocation(program, "minSize");
-    FilledNGonShader.opacityLoc = gl.getUniformLocation(program, "opacity");
-    FilledNGonShader.skyLoc = gl.getUniformLocation(program, "sky");
-    FilledNGonShader.showFarSideLoc = gl.getUniformLocation(program, "showFarSide");
-    FilledNGonShader.borderLoc = gl.getUniformLocation(program, "border");
-    FilledNGonShader.nLoc = gl.getUniformLocation(program, "n");
+    FilledNGonShader.posLoc = gl.getAttribLocation(FilledNGonShader._prog, "aVertexPosition");
+    FilledNGonShader.colorLoc = gl.getAttribLocation(FilledNGonShader._prog, "aVertexColor");
+    FilledNGonShader.pointSizeLoc = gl.getAttribLocation(FilledNGonShader._prog, "aPointSize");
+    FilledNGonShader.timeLoc = gl.getAttribLocation(FilledNGonShader._prog, "aTime");
+    FilledNGonShader.showLoc = gl.getAttribLocation(FilledNGonShader._prog, "aShow");
+    FilledNGonShader.mvMatrixLoc = gl.getUniformLocation(FilledNGonShader._prog, "uMVMatrix");
+    FilledNGonShader.pMatrixLoc = gl.getUniformLocation(FilledNGonShader._prog, "uPMatrix");
+    FilledNGonShader.nowLoc = gl.getUniformLocation(FilledNGonShader._prog, "jNow");
+    FilledNGonShader.cameraPosLoc = gl.getUniformLocation(FilledNGonShader._prog, "cameraPosition");
+    FilledNGonShader.decayLoc = gl.getUniformLocation(FilledNGonShader._prog, "decay");
+    FilledNGonShader.scaleLoc = gl.getUniformLocation(FilledNGonShader._prog, "scale");
+    FilledNGonShader.minSizeLoc = gl.getUniformLocation(FilledNGonShader._prog, "minSize");
+    FilledNGonShader.opacityLoc = gl.getUniformLocation(FilledNGonShader._prog, "opacity");
+    FilledNGonShader.skyLoc = gl.getUniformLocation(FilledNGonShader._prog, "sky");
+    FilledNGonShader.showFarSideLoc = gl.getUniformLocation(FilledNGonShader._prog, "showFarSide");
+    FilledNGonShader.borderLoc = gl.getUniformLocation(FilledNGonShader._prog, "border");
+    FilledNGonShader.nLoc = gl.getUniformLocation(FilledNGonShader._prog, "n");
 
     gl.enable(WEBGL.BLEND);
     gl.blendFunc(WEBGL.SRC_ALPHA, WEBGL.ONE_MINUS_SRC_ALPHA);
@@ -3277,7 +2768,7 @@ FilledNGonShader.init = function (renderContext) {
 
 FilledNGonShader.use = function (renderContext, vertex, opacity, zBuffer, jNow, decay, camera, scale, minSize, showFarSide, sky, border, mask, n) {
     if (!FilledNGonShader.initialized) {
-      FilledNGonShader.init(renderContext);
+        FilledNGonShader.init(renderContext);
     }
 
     var gl = renderContext.gl;
@@ -3364,171 +2855,96 @@ FilledNGonQuadShader.init = function (renderContext) {
     var borderWidth = derivatives ? "fwidth(r)" : "0.012";
     var extensionDeclaration = (derivatives && !useGlVersion2) ? "#extension GL_OES_standard_derivatives : enable" : "";
     var keywords = shaderKeywords(useGlVersion2);
-    var fragOutDeclaration = useGlVersion2 ? "out vec4 fragColor;" : ""; 
+    var fragOutDeclaration = useGlVersion2 ? "out vec4 fragColor;" : "";
     var fragOutVar = useGlVersion2 ? "fragColor" : "gl_FragColor";
-    
+
     var fragShaderText = `\
-      ${keywords.versionDeclaration}
-      ${extensionDeclaration}
-      precision mediump float;
-      ${keywords.fragmentInKeyword} vec4 vColor;
-      ${keywords.fragmentInKeyword} vec2 vTextureCoord;
-      ${fragOutDeclaration}
-      uniform float opacity;
-      uniform float border;
-      uniform float n;
+        ${keywords.versionDeclaration}
+        ${extensionDeclaration}
+        precision mediump float;
+        ${keywords.fragmentIn} vec4 vColor;
+        ${keywords.fragmentIn} vec2 vTextureCoord;
+        ${fragOutDeclaration}
+        uniform float opacity;
+        uniform float border;
+        uniform float n;
 
-      // The idea here is that the complex roots of unity form a regular n-gon
-      // so we can use the canonical map into R^2 to get an n-gon in the plane.
-      // Additionally, if our point has standard position angle theta,
-      // the closest side will be the one between the two roots whose angles
-      // theta lies between
-  
-      // Also, for aesthetic reasons - the roots of unit n-gon always has a vertex at (1, 0)
-      // (corresponding to theta = 0).
-      // But we typically would prefer to always have a horizontal side along the bottom instead
-      // so we modify our angles to account for that
+        // The idea here is that the complex roots of unity form a regular n-gon
+        // so we can use the canonical map into R^2 to get an n-gon in the plane.
+        // Additionally, if our point has standard position angle theta,
+        // the closest side will be the one between the two roots whose angles
+        // theta lies between
+    
+        // Also, for aesthetic reasons - the roots of unit n-gon always has a vertex at (1, 0)
+        // (corresponding to theta = 0).
+        // But we typically would prefer to always have a horizontal side along the bottom instead
+        // so we modify our angles to account for that
 
-      mat2 rotate2d(float angle) {
-        float s = sin(angle);
-        float c = cos(angle);
-        return mat2(c, s, -s, c);
-      }
-
-      void main() {
-        float pi = 3.1415926;
-        float twoPi = 2.0 * pi;
-        float sliceSize = twoPi / n;
-        float rotation = 0.5 * (pi - sliceSize);
-        vec2 p = 2.0 * vTextureCoord - vec2(1.0);  // [0, 1]^2 -> [-1, 1]^2
-        // y runs top-down, but we want bottom-up
-        p.y = -p.y;
-        p = rotate2d(rotation) * p;
-        float angle = mod(atan(p.y, p.x), twoPi);
-        
-        float k = floor(angle / sliceSize);
-        float mid = (k + 0.5) * sliceSize;
-        float apothem = cos(pi / n);
-        float r = 0.51 * dot(p, vec2(cos(mid), sin(mid))) / apothem;
-
-        float borderWidth = ${borderWidth};
-        float alpha = 1.0;
-        float core = smoothstep(0.50, 0.30, r);
-        vec3 col = vColor.rgb * mix(0.85, 1.15, core);
-        if (border > 0.5) 
-        {
-          float borderMix = smoothstep(0.40 - borderWidth, 0.40 + borderWidth, r);
-          col = mix(col, vec3(0.0), borderMix);
-          alpha = 1.0 - smoothstep(0.50 - borderWidth, 0.50 + borderWidth, r);
-        }
-        else
-        {
-          alpha = smoothstep(0.5, 0.46, r);
+        mat2 rotate2d(float angle) {
+            float s = sin(angle);
+            float c = cos(angle);
+            return mat2(c, s, -s, c);
         }
 
-        ${fragOutVar} = vec4(col, opacity * alpha * vColor.a);
-      }
+        void main() {
+            float pi = 3.1415926;
+            float twoPi = 2.0 * pi;
+            float sliceSize = twoPi / n;
+            float rotation = 0.5 * (pi - sliceSize);
+            vec2 p = 2.0 * vTextureCoord - vec2(1.0);    // [0, 1]^2 -> [-1, 1]^2
+            // y runs top-down, but we want bottom-up
+            p.y = -p.y;
+            p = rotate2d(rotation) * p;
+            float angle = mod(atan(p.y, p.x), twoPi);
+            
+            float k = floor(angle / sliceSize);
+            float mid = (k + 0.5) * sliceSize;
+            float apothem = cos(pi / n);
+            float r = 0.51 * dot(p, vec2(cos(mid), sin(mid))) / apothem;
+
+            float borderWidth = ${borderWidth};
+            float alpha = 1.0;
+            float core = smoothstep(0.50, 0.30, r);
+            vec3 col = vColor.rgb * mix(0.85, 1.15, core);
+            if (border > 0.5) 
+            {
+                float borderMix = smoothstep(0.40 - borderWidth, 0.40 + borderWidth, r);
+                col = mix(col, vec3(0.0), borderMix);
+                alpha = 1.0 - smoothstep(0.50 - borderWidth, 0.50 + borderWidth, r);
+            }
+            else
+            {
+                alpha = smoothstep(0.5, 0.46, r);
+            }
+
+            ${fragOutVar} = vec4(col, opacity * alpha * vColor.a);
+        }
     `;
 
-    // TODO: Aside from the version considerations necessitated by the fragment shader,
-    // this is the same as the TimeSeriesPointSpriteShader vertex shader.
-    // Maybe this can be extracted into a function that returns the shader text
-    // based on a (passed-in) version flag
-    var vertShaderText = `\
-      ${keywords.versionDeclaration}
-      ${keywords.vertexInKeyword} vec3 aVertexPosition;
-      ${keywords.vertexInKeyword} vec2 aTextureCoord;
-      ${keywords.vertexInKeyword} vec4 aVertexColor;
-      ${keywords.vertexInKeyword} vec2 aTime;
-      ${keywords.vertexInKeyword} float aPointSize;
-      ${keywords.vertexInKeyword} float aShow;
-      uniform mat4 uMVMatrix;
-      uniform mat4 uPMatrix;
-      uniform float jNow;
-      uniform vec3 cameraPosition;
-      uniform float decay;
-      uniform float scale;
-      uniform float minSize;
-      uniform float sky;
-      uniform float showFarSide;
-      uniform float viewportHeight;
-      uniform float viewportWidth;
-
-      ${keywords.vertexOutKeyword} lowp vec4 vColor;
-      ${keywords.vertexOutKeyword} vec2 vTextureCoord;
-
-      void main(void)
-      {
-          float dotCam = dot( normalize(cameraPosition-aVertexPosition), normalize(aVertexPosition));
-          float dist = distance(aVertexPosition, cameraPosition);
-          vec4 position = uPMatrix * uMVMatrix * vec4(aVertexPosition, 1.0);
-          float dAlpha = aShow;
-
-          if ( dAlpha > 0.0 && decay > 0.0 )
-          {
-                  dAlpha = 1.0 - ((jNow - aTime.y) / decay);
-                  if (dAlpha > 1.0 )
-                  {
-                      dAlpha = 1.0;
-                  }
-          }
-
-          if ( showFarSide == 0.0 && (dotCam * sky) < 0.0 || (jNow < aTime.x && decay > 0.0))
-          {
-              vColor = vec4(0.0, 0.0, 0.0, 0.0);
-          }
-          else
-          {
-              vColor = vec4(aVertexColor.r, aVertexColor.g, aVertexColor.b, aVertexColor.a * dAlpha);
-          }
-
-          float lSize = scale;
-
-          if (scale < 0.0)
-          {
-              lSize = -scale;
-              dist = 1.0;
-          }
-
-          float sideLength = max(minSize, (lSize * ( aPointSize ) / dist));
-          vec2 offset = 2.0 * sideLength * vec2((aTextureCoord.x - 0.5) / viewportWidth, (0.5 - aTextureCoord.y) / viewportHeight);
-          gl_Position = position + vec4(offset * position.w, 0.0, 0.0);
-
-          vTextureCoord = aTextureCoord;
-      }
-    `;
-
-    FilledNGonQuadShader._frag = createFragmentShader(gl, fragShaderText);
-    displayShaderCompileError(gl, FilledNGonQuadShader._frag);
-
-    FilledNGonQuadShader._vert = createVertexShader(gl, vertShaderText);
-    displayShaderCompileError(gl, FilledNGonQuadShader._vert);
-
-    var program = createProgram(gl, FilledNGonQuadShader._vert, FilledNGonQuadShader._frag);
-    FilledNGonQuadShader._prog = program;
-    displayProgramLinkError(gl, program);
+    var vertexShaderText = timeSeriesPointVertexShaderText(useGlVersion2, true);
+    setupShadersAndProgram(FilledNGonQuadShader, gl, vertexShaderText, fragShaderText);
 
     gl.useProgram(FilledNGonQuadShader._prog);
-    FilledNGonQuadShader.vertLoc = gl.getAttribLocation(program, "aVertexPosition");
-    FilledNGonQuadShader.texLoc = gl.getAttribLocation(program, "aTextureCoord");
-    FilledNGonQuadShader.colorLoc = gl.getAttribLocation(program, "aVertexColor");
-    FilledNGonQuadShader.pointSizeLoc = gl.getAttribLocation(program, "aPointSize");
-    FilledNGonQuadShader.timeLoc = gl.getAttribLocation(program, "aTime");
-    FilledNGonQuadShader.showLoc = gl.getAttribLocation(program, "aShow");
-    FilledNGonQuadShader.mvMatrixLoc = gl.getUniformLocation(program, "uMVMatrix");
-    FilledNGonQuadShader.pMatrixLoc = gl.getUniformLocation(program, "uPMatrix");
-    FilledNGonQuadShader.nowLoc = gl.getUniformLocation(program, "jNow");
-    FilledNGonQuadShader.cameraPosLoc = gl.getUniformLocation(program, "cameraPosition");
-    FilledNGonQuadShader.decayLoc = gl.getUniformLocation(program, "decay");
-    FilledNGonQuadShader.scaleLoc = gl.getUniformLocation(program, "scale");
-    FilledNGonQuadShader.minSizeLoc = gl.getUniformLocation(program, "minSize");
-    FilledNGonQuadShader.opacityLoc = gl.getUniformLocation(program, "opacity");
-    FilledNGonQuadShader.skyLoc = gl.getUniformLocation(program, "sky");
-    FilledNGonQuadShader.showFarSideLoc = gl.getUniformLocation(program, "showFarSide");
-    FilledNGonQuadShader.borderLoc = gl.getUniformLocation(program, "border");
-    FilledNGonQuadShader.nLoc = gl.getUniformLocation(program, "n");
-    FilledNGonQuadShader.viewportHeightLoc = gl.getUniformLocation(program, "viewportHeight");
-    FilledNGonQuadShader.viewportWidthLoc = gl.getUniformLocation(program, "viewportWidth");
+    FilledNGonQuadShader.vertLoc = gl.getAttribLocation(FilledNGonQuadShader._prog, "aVertexPosition");
+    FilledNGonQuadShader.texLoc = gl.getAttribLocation(FilledNGonQuadShader._prog, "aTextureCoord");
+    FilledNGonQuadShader.colorLoc = gl.getAttribLocation(FilledNGonQuadShader._prog, "aVertexColor");
+    FilledNGonQuadShader.pointSizeLoc = gl.getAttribLocation(FilledNGonQuadShader._prog, "aPointSize");
+    FilledNGonQuadShader.timeLoc = gl.getAttribLocation(FilledNGonQuadShader._prog, "aTime");
+    FilledNGonQuadShader.showLoc = gl.getAttribLocation(FilledNGonQuadShader._prog, "aShow");
+    FilledNGonQuadShader.mvMatrixLoc = gl.getUniformLocation(FilledNGonQuadShader._prog, "uMVMatrix");
+    FilledNGonQuadShader.pMatrixLoc = gl.getUniformLocation(FilledNGonQuadShader._prog, "uPMatrix");
+    FilledNGonQuadShader.nowLoc = gl.getUniformLocation(FilledNGonQuadShader._prog, "jNow");
+    FilledNGonQuadShader.cameraPosLoc = gl.getUniformLocation(FilledNGonQuadShader._prog, "cameraPosition");
+    FilledNGonQuadShader.decayLoc = gl.getUniformLocation(FilledNGonQuadShader._prog, "decay");
+    FilledNGonQuadShader.scaleLoc = gl.getUniformLocation(FilledNGonQuadShader._prog, "scale");
+    FilledNGonQuadShader.minSizeLoc = gl.getUniformLocation(FilledNGonQuadShader._prog, "minSize");
+    FilledNGonQuadShader.opacityLoc = gl.getUniformLocation(FilledNGonQuadShader._prog, "opacity");
+    FilledNGonQuadShader.skyLoc = gl.getUniformLocation(FilledNGonQuadShader._prog, "sky");
+    FilledNGonQuadShader.showFarSideLoc = gl.getUniformLocation(FilledNGonQuadShader._prog, "showFarSide");
+    FilledNGonQuadShader.borderLoc = gl.getUniformLocation(FilledNGonQuadShader._prog, "border");
+    FilledNGonQuadShader.nLoc = gl.getUniformLocation(FilledNGonQuadShader._prog, "n");
+    FilledNGonQuadShader.viewportHeightLoc = gl.getUniformLocation(FilledNGonQuadShader._prog, "viewportHeight");
+    FilledNGonQuadShader.viewportWidthLoc = gl.getUniformLocation(FilledNGonQuadShader._prog, "viewportWidth");
 
     gl.enable(WEBGL.BLEND);
     gl.blendFunc(WEBGL.SRC_ALPHA, WEBGL.ONE_MINUS_SRC_ALPHA);
@@ -3537,7 +2953,7 @@ FilledNGonQuadShader.init = function (renderContext) {
 
 FilledNGonQuadShader.use = function (renderContext, vertex, opacity, zBuffer, jNow, decay, camera, scale, minSize, showFarSide, sky, border, mask, n) {
     if (!FilledNGonQuadShader.initialized) {
-      FilledNGonQuadShader.init(renderContext);
+        FilledNGonQuadShader.init(renderContext);
     }
 
     var gl = renderContext.gl;

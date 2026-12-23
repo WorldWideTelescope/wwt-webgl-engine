@@ -6,6 +6,7 @@
     "url": "https://github.com/WorldWideTelescope/wwt-webgl-engine/issues"
   },
   "dependencies": {
+    "@gltf-transform/core": "^4.5.1",
     "@wwtelescope/engine-types": "workspace:>=0.11.0",
     "pako": "^1.0.11",
     "uuid": "^14.0.0"
@@ -57,5 +58,5 @@
     "tscheck": "tsc"
   },
   "types": "./src/index.d.ts",
-  "version": "7.43.0"
+  "version": "7.44.0"
 }

@@ -10,7 +10,7 @@ import { globalWWTControl, makeNewHipsProperties } from "./data_globals.js";
 import { set_tileDemEnabled, set_tileUvMultiple, tileCacheGetTile } from "./render_globals.js";
 import { Util } from "./baseutil.js";
 import { WEBGL } from "./graphics/webgl_constants.js";
-import { TileShader } from "./graphics/shaders.js";
+import { FitsShader, TileShader } from "./graphics/shaders.js";
 import { CameraParameters } from "./camera_parameters.js";
 import { Colors } from "./color.js";
 import { Coordinates } from "./coordinates.js";
@@ -21,6 +21,7 @@ import { Settings } from "./settings.js";
 import { SpaceTimeController } from "./space_time_controller.js";
 import { CatalogSpreadSheetLayer } from "./layers/spreadsheet_layer.js";
 import { LayerManager } from "./layers/layer_manager.js";
+import { usesFitsShader } from "./graphics/webgl_utils.js";
 
 
 // wwtlib.InViewReturnMessage
@@ -99,6 +100,17 @@ RenderContext.create = function (device) {
 
 RenderContext.getTilesYForLevel = function (layer, level) {
     return layer.getTilesYForLevel(level);
+};
+
+// Tiles answer isPointInTile for longitudes in -180..180, but the camera's
+// longitude is not kept in range (gotoRADecZoom with ra = -east longitude
+// leaves it near -356 for a site at 3.6 E), so the ground-height lookup found
+// no tile there and returned 0, and the camera ignored the terrain.
+RenderContext._wrapLongitude = function (lng) {
+    if (!isFinite(lng) || (lng >= -180 && lng <= 180)) {
+        return lng;
+    }
+    return ((((lng + 180) % 360) + 360) % 360) - 180;
 };
 
 RenderContext.getTilesXForLevel = function (layer, level) {
@@ -420,6 +432,12 @@ var RenderContext$ = {
     drawImageSet: function (imageset, opacity, smooth=true) {
         var maxX = RenderContext.getTilesXForLevel(imageset, imageset.get_baseLevel());
         var maxY = RenderContext.getTilesYForLevel(imageset, imageset.get_baseLevel());
+        var usesFits = usesFitsShader(imageset);
+        if (usesFits) {
+            FitsShader.begin(this, opacity / 100, false, imageset.get_fitsProperties(), smooth);
+        } else {
+            TileShader.begin(this, opacity / 100, false, smooth);
+        }
         for (var x = 0; x < maxX; x++) {
             for (var y = 0; y < maxY; y++) {
                 var tile = tileCacheGetTile(imageset.get_baseLevel(), x, y, imageset, null);
@@ -431,6 +449,7 @@ var RenderContext$ = {
     },
 
     _getTileAtLatLong: function (viewLat, viewLong) {
+        viewLong = RenderContext._wrapLongitude(viewLong);
         var layer = this.get_backgroundImageset();
         if (layer == null) {
             return null;
@@ -439,6 +458,7 @@ var RenderContext$ = {
     },
 
     getScaledAltitudeForLatLong: function (viewLat, viewLong) {
+        viewLong = RenderContext._wrapLongitude(viewLong);
         var tile = this._getTileAtLatLong(viewLat, viewLong);
         if (tile != null) {
             return tile.getSurfacePointAltitude(viewLat, viewLong, false);
@@ -447,6 +467,7 @@ var RenderContext$ = {
     },
 
     getMetersAltitudeForLatLong: function (viewLat, viewLong) {
+        viewLong = RenderContext._wrapLongitude(viewLong);
         var tile = this._getTileAtLatLong(viewLat, viewLong);
         if (tile != null) {
             return tile.getSurfacePointAltitude(viewLat, viewLong, true);
