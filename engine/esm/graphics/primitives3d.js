@@ -31,6 +31,7 @@ import {
     FilledNGonShader,
     FilledNGonQuadShader,
 } from "./shaders.js";
+import { globalDepthMask } from "../render_globals.js";
 
 
 // wwtlib.CullMode
@@ -960,7 +961,6 @@ var PointList$ = {
 
     _drawWithShader: function (renderContext, useShader, opacity, cull, color, depthMask=false) {
         this._initBuffer(renderContext);
-        var originalDepthMask = renderContext.gl.getParameter(renderContext.gl.DEPTH_WRITEMASK);
         renderContext.gl.depthMask(depthMask);
         var zero = new Vector3d();
         var matInv = Matrix3d.multiplyMatrix(renderContext.get_world(), renderContext.get_view());
@@ -973,7 +973,7 @@ var PointList$ = {
             var mode = this._drawAsQuads ? WEBGL.TRIANGLES : WEBGL.POINTS;
             renderContext.gl.drawArrays(mode, 0, pointBuffer.count);
         }
-        renderContext.gl.depthMask(originalDepthMask);
+        renderContext.gl.depthMask(globalDepthMask);
     },
 
 

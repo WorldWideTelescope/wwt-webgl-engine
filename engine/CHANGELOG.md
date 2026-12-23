@@ -1,5 +1,25 @@
 # rc: minor bump
 
+- Destructure the `use` function for tile shaders into three separate functions
+  (`begin`, `bindTile`, and `drawPart`). This helps to avoid repeated unnecessary WebGL
+  calls, - currently every tile draw performs operations like setting the WebGL program,
+  recomputing WV and WVP matrices, and re-binding textures and uniforms. The total 
+  count of WebGL calls in the standard WWT view is reduced by a factor of roughly 4, 
+  improving performance (#503, @Carifio24).
+- Fix several issues related to rendering of planet-mode DEM terrain tiles. This
+  includes fixing an issue where tiles would not render due to a bad port of C# integer
+  division, improving how these tiles set their bounds, and fixing an issue where terrain
+  was ignored at certain longitudes (#504, @astrodavid10).
+- Allow the engine to render glTF and glB models. This implementation builds off of a
+  preexisting partial implementation in the Window client of constructing the geometry.
+  It then adds new logic for handling materials and textures (#472, @Carifio24).
+- Refactor shader setup by moving common repeated patterns into utility functions.
+  This has no effect on the actual behavior of the engine, but should prove helpful
+  for shader maintenance (#486, @Carifio24).
+
+
+# @wwtelescope/engine 7.43.0 (2026-12-15)
+
 - Fix an additional issue related to no-zoom slew moves (#501, @Carifio24).
 - Add additional plot modes for rendering spreadhseet layers using filled polygons.
   These polygons are in the same style as the filled circle markers. These polyongs also
