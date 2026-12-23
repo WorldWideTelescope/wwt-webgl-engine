@@ -6,15 +6,45 @@
 import { registerType } from "../typesystem.js";
 import { Matrix3d, Vector3d } from "../double3d.js";
 import { Color } from "../color.js";
+import { ColorMapContainer } from "../layers/color_map_container.js";
 import { set_tileUvMultiple, set_tileDemEnabled, useGlVersion2 } from "../render_globals.js";
 import { WEBGL } from "./webgl_constants.js";
 import { Texture } from "./texture.js";
 import { TextureArray } from "./texture_array.js";
 import {
-  disableVertexAttribArrays,
-  shaderKeywords,
-  setupShadersAndProgram,
+    disableVertexAttribArrays,
+    shaderKeywords,
+    setupShadersAndProgram,
 } from "./webgl_utils.js";
+
+
+const LIT_TEXTURED_FRAGMENT_SHADER = `\
+    precision mediump float;
+
+    varying vec2 vTextureCoord;
+    varying vec3 vNormal;
+    varying vec3 vCamVector;
+
+    uniform sampler2D uSampler;
+    uniform float opacity;
+    uniform vec3 uSunPosition;
+    uniform float uMinBrightness;
+    uniform vec3 uAtmosphereColor;
+
+    void main(void) {
+        vec4 col = texture2D(uSampler, vTextureCoord);
+        gl_FragColor = col * opacity;
+
+        if (uMinBrightness != 1.0) {
+            vec3 normal = normalize(vNormal);
+            vec3 camVN = normalize(vCamVector);
+            float dt = uMinBrightness + sqrt(max(0.0, -dot(normal, uSunPosition)));
+            float atm = (dt > uMinBrightness) ? max(0.0, 1.0 + 2.5 * camVN.z) + 0.3 * dt : 0.0;
+            gl_FragColor.rgb *= dt;
+            gl_FragColor.rgb += atm * uAtmosphereColor;
+        }
+    }
+`;
 
 
 // wwtlib.SimpleLineShader
@@ -33,7 +63,7 @@ SimpleLineShader.init = function (renderContext) {
         uniform vec4 lineColor;
 
         void main(void) {
-            gl_FragColor = lineColor;
+                gl_FragColor = lineColor;
         }
     `;
 
@@ -44,7 +74,7 @@ SimpleLineShader.init = function (renderContext) {
         uniform mat4 uPMatrix;
 
         void main(void) {
-            gl_Position = uPMatrix * uMVMatrix * vec4(aVertexPosition, 1.0);
+                gl_Position = uPMatrix * uMVMatrix * vec4(aVertexPosition, 1.0);
         }
     `;
 
@@ -60,7 +90,7 @@ SimpleLineShader.init = function (renderContext) {
     SimpleLineShader.initialized = true;
 };
 
-SimpleLineShader.use = function (renderContext, vertex, lineColor, useDepth, opacity=1) {
+SimpleLineShader.use = function (renderContext, vertex, lineColor, useDepth, opacity = 1) {
     var gl = renderContext.gl;
     if (gl != null) {
         if (!SimpleLineShader.initialized) {
@@ -130,7 +160,7 @@ SimpleLineShader2D.init = function (renderContext) {
     SimpleLineShader2D.initialized = true;
 };
 
-SimpleLineShader2D.use = function (renderContext, vertex, lineColor, useDepth, opacity=1) {
+SimpleLineShader2D.use = function (renderContext, vertex, lineColor, useDepth, opacity = 1) {
     var gl = renderContext.gl;
     if (gl != null) {
         if (!SimpleLineShader2D.initialized) {
@@ -287,11 +317,11 @@ LineShaderNormalDates.init = function (renderContext) {
 
             if (decay > 0.0)
             {
-                    dAlpha = 1.0 - ((jNow - aTime.y) / decay);
-                    if (dAlpha > 1.0 )
-                    {
-                        dAlpha = 1.0;
-                    }
+                 dAlpha = 1.0 - ((jNow - aTime.y) / decay);
+                 if (dAlpha > 1.0 )
+                 {
+                     dAlpha = 1.0;
+                 }
             }
 
             if (jNow < aTime.x && decay > 0.0)
@@ -372,20 +402,20 @@ LineShaderNormalDates2D.initialized = false;
 LineShaderNormalDates2D._prog = null;
 
 LineShaderNormalDates2D.init = function (renderContext) {
-  var gl = renderContext.gl;
+    var gl = renderContext.gl;
 
-  const fragShaderText = `\
-      precision highp float;
-      uniform vec4 lineColor;
-      varying lowp vec4 vColor;
+    const fragShaderText = `\
+        precision highp float;
+        uniform vec4 lineColor;
+        varying lowp vec4 vColor;
 
-      void main(void)
-      {
-          gl_FragColor = lineColor * vColor;
-      }
-  `;
+        void main(void)
+        {
+            gl_FragColor = lineColor * vColor;
+        }
+    `;
 
-  const vertexShaderText = `\
+    const vertexShaderText = `\
         attribute vec3 aVertexPosition;
         attribute vec4 aVertexColor;
         attribute vec2 aTime;
@@ -401,11 +431,11 @@ LineShaderNormalDates2D.init = function (renderContext) {
 
             if (decay > 0.0)
             {
-                    dAlpha = 1.0 - ((jNow - aTime.y) / decay);
-                    if (dAlpha > 1.0 )
-                    {
-                        dAlpha = 1.0;
-                    }
+                dAlpha = 1.0 - ((jNow - aTime.y) / decay);
+                if (dAlpha > 1.0 )
+                {
+                    dAlpha = 1.0;
+                }
             }
 
             if (jNow < aTime.x && decay > 0.0)
@@ -417,7 +447,7 @@ LineShaderNormalDates2D.init = function (renderContext) {
                 vColor = vec4(aVertexColor.r, aVertexColor.g, aVertexColor.b, dAlpha * aVertexColor.a);
             }
         }
-    `;
+     `;
 
     setupShadersAndProgram(LineShaderNormalDates2D, gl, vertexShaderText, fragShaderText);
 
@@ -472,88 +502,90 @@ function timeSeriesPointVertexShaderText(needGLVersion2, quads) {
     var keywords = shaderKeywords(needGLVersion2);
 
     var inDeclarations = `\
-      ${keywords.versionDeclaration}
-      ${keywords.vertexIn} vec3 aVertexPosition;
-      ${keywords.vertexIn} vec4 aVertexColor;
-      ${keywords.vertexIn} vec2 aTime;
-      ${keywords.vertexIn} float aPointSize;
-      ${keywords.vertexIn} float aShow;
-      uniform mat4 uMVMatrix;
-      uniform mat4 uPMatrix;
-      uniform float jNow;
-      uniform vec3 cameraPosition;
-      uniform float decay;
-      uniform float scale;
-      uniform float minSize;
-      uniform float sky;
-      uniform float showFarSide;
+        ${keywords.vertexIn} vec3 aVertexPosition;
+        ${keywords.vertexIn} vec4 aVertexColor;
+        ${keywords.vertexIn} vec2 aTime;
+        ${keywords.vertexIn} float aPointSize;
+        ${keywords.vertexIn} float aShow;
+        uniform mat4 uMVMatrix;
+        uniform mat4 uPMatrix;
+        uniform float jNow;
+        uniform vec3 cameraPosition;
+        uniform float decay;
+        uniform float scale;
+        uniform float minSize;
+        uniform float sky;
+        uniform float showFarSide;
     `;
 
-     var outDeclarations =`${keywords.vertexOut} lowp vec4 vColor;`
+    var outDeclarations = `${keywords.vertexOut} lowp vec4 vColor;`
 
     if (quads) {
         inDeclarations += `\
-          ${keywords.vertexIn} vec2 aTextureCoord;
-          uniform float viewportHeight;
-          uniform float viewportWidth;
+            ${keywords.vertexIn} vec2 aTextureCoord;
+            uniform float viewportHeight;
+            uniform float viewportWidth;
         `;
-        outDeclarations += `\n${keywords.vertexOut} vec2 vTextureCoord`;
+        outDeclarations += `\n${keywords.vertexOut} vec2 vTextureCoord;`;
     }
 
     var outBlock = quads ?
-        `\
-        float sideLength = max(minSize, (lSize * ( aPointSize ) / dist));
-        vec2 offset = 2.0 * sideLength * vec2((aTextureCoord.x - 0.5) / viewportWidth, (0.5 - aTextureCoord.y) / viewportHeight);
-        gl_Position = position + vec4(offset * position.w, 0.0, 0.0);
+    `\
+            float sideLength = max(minSize, (lSize * ( aPointSize ) / dist));
+            vec4 position = uPMatrix * uMVMatrix * vec4(aVertexPosition, 1.0);
+            vec2 offset = 2.0 * sideLength * vec2((aTextureCoord.x - 0.5) / viewportWidth, (0.5 - aTextureCoord.y) / viewportHeight);
+            gl_Position = position + vec4(offset * position.w, 0.0, 0.0);
 
-        vTextureCoord = aTextureCoord;
-        ` :
-        "gl_PointSize = max(minSize, (lSize * ( aPointSize ) / dist));";
+            vTextureCoord = aTextureCoord;
+            ` :
+            `\
+            gl_Position = uPMatrix * uMVMatrix * vec4(aVertexPosition, 1.0);
+            gl_PointSize = max(minSize, (lSize * ( aPointSize ) / dist));
+            `;
 
     var main = `
-      void main(void)
-      {
-          float dotCam = dot( normalize(cameraPosition-aVertexPosition), normalize(aVertexPosition));
-          float dist = distance(aVertexPosition, cameraPosition);
-          gl_Position = uPMatrix * uMVMatrix * vec4(aVertexPosition, 1.0);
-          float dAlpha = aShow;
+        void main(void)
+        {
+            float dotCam = dot(normalize(cameraPosition-aVertexPosition), normalize(aVertexPosition));
+            float dist = distance(aVertexPosition, cameraPosition);
+            float dAlpha = aShow;
 
-          if ( dAlpha > 0.0 && decay > 0.0 )
-          {
-                  dAlpha = 1.0 - ((jNow - aTime.y) / decay);
-                  if (dAlpha > 1.0 )
-                  {
-                      dAlpha = 1.0;
-                  }
-          }
+            if ( dAlpha > 0.0 && decay > 0.0 )
+            {
+                dAlpha = 1.0 - ((jNow - aTime.y) / decay);
+                if (dAlpha > 1.0 )
+                {
+                    dAlpha = 1.0;
+                }
+            }
 
-          if ( showFarSide == 0.0 && (dotCam * sky) < 0.0 || (jNow < aTime.x && decay > 0.0))
-          {
-              vColor = vec4(0.0, 0.0, 0.0, 0.0);
-          }
-          else
-          {
-              vColor = vec4(aVertexColor.r, aVertexColor.g, aVertexColor.b, aVertexColor.a * dAlpha);
-          }
+            if ( showFarSide == 0.0 && (dotCam * sky) < 0.0 || (jNow < aTime.x && decay > 0.0))
+            {
+                vColor = vec4(0.0, 0.0, 0.0, 0.0);
+            }
+            else
+            {
+                vColor = vec4(aVertexColor.r, aVertexColor.g, aVertexColor.b, aVertexColor.a * dAlpha);
+            }
 
-          float lSize = scale;
+            float lSize = scale;
 
-          if (scale < 0.0)
-          {
-              lSize = -scale;
-              dist = 1.0;
-          }
+            if (scale < 0.0)
+            {
+                lSize = -scale;
+                dist = 1.0;
+            }
 
-          ${outBlock}
-      }
+            ${outBlock}
+        }
     `;
 
     return `\
-      ${keywords.versionDeclaration}
-      ${inDeclarations}
-      ${outDeclarations}
+        ${keywords.versionDeclaration}
+        ${inDeclarations}
+        ${outDeclarations}
 
-      ${main}
+        ${main}
     `;
 
 }
@@ -650,12 +682,12 @@ TimeSeriesPointSpriteShader.use = function (renderContext, vertex, texture, line
         gl.vertexAttribPointer(TimeSeriesPointSpriteShader.timeLoc, 2, WEBGL.FLOAT, false, 40, 28);
 
         if (mask != null) {
-          gl.bindBuffer(WEBGL.ARRAY_BUFFER, mask);
-          gl.enableVertexAttribArray(TimeSeriesPointSpriteShader.showLoc);
-          gl.vertexAttribPointer(TimeSeriesPointSpriteShader.showLoc, 1, WEBGL.UNSIGNED_BYTE, false, 0, 0);
+            gl.bindBuffer(WEBGL.ARRAY_BUFFER, mask);
+            gl.enableVertexAttribArray(TimeSeriesPointSpriteShader.showLoc);
+            gl.vertexAttribPointer(TimeSeriesPointSpriteShader.showLoc, 1, WEBGL.UNSIGNED_BYTE, false, 0, 0);
         } else {
-          gl.disableVertexAttribArray(TimeSeriesPointSpriteShader.showLoc);
-          gl.vertexAttrib1f(TimeSeriesPointSpriteShader.showLoc, 1.0);
+            gl.disableVertexAttribArray(TimeSeriesPointSpriteShader.showLoc);
+            gl.vertexAttrib1f(TimeSeriesPointSpriteShader.showLoc, 1.0);
         }
 
         gl.activeTexture(WEBGL.TEXTURE0);
@@ -860,7 +892,7 @@ KeplerPointSpriteShader.init = function (renderContext) {
             float F = 1.0;
 
             if (M < 0.0)
-                F = -1.0;
+                    F = -1.0;
 
             M = abs(M) / (2.0 * PI);
             M = (M - float(int(M)))*2.0 *PI *F;
@@ -889,9 +921,9 @@ KeplerPointSpriteShader.init = function (renderContext) {
             {
                 float R = E - e *sin(E);
                 if (M > R)
-                    E += scale;
+                        E += scale;
                 else
-                    E -= scale;
+                        E -= scale;
                 scale /= 2.0;
             }
 
@@ -1040,7 +1072,7 @@ EllipseShader.init = function (renderContext) {
             vec2 planePos = semiAxes * vec2(cos(E) - eccentricity, sin(E));
 
             if (Angle.x == 0.0)
-                gl_Position =  matPosition * vec4(positionNow, 1.0);
+                gl_Position =    matPosition * vec4(positionNow, 1.0);
             else
                 gl_Position = matWVP * vec4(planePos.x, planePos.y, 0.0, 1.0);
 
@@ -1114,33 +1146,7 @@ ModelShader.atmosphereColorLoc = 0;
 ModelShader.init = function (renderContext) {
     var gl = renderContext.gl;
 
-    const fragShaderText = `\
-        precision mediump float;
-
-        varying vec2 vTextureCoord;
-        varying vec3 vNormal;
-        varying vec3 vCamVector;
-
-        uniform sampler2D uSampler;
-        uniform float opacity;
-        uniform vec3 uSunPosition;
-        uniform float uMinBrightness;
-        uniform vec3 uAtmosphereColor;
-
-        void main(void) {
-            vec3 normal = normalize(vNormal);
-            vec3 camVN = normalize(vCamVector);
-            vec3 cam = normalize(vec3(0.0,0.0,-1.0));
-            float dt = uMinBrightness + pow(max(0.0,- dot(normal,uSunPosition)),0.5);
-            float atm = max(0.0, 1.0 - 2.5 * dot(cam,camVN)) + 0.3 * dt;
-            atm = (dt > uMinBrightness) ? atm : 0.0;
-            if ( uMinBrightness == 1.0 ) { dt = 1.0; atm= 0.0; }
-            vec4 col = texture2D(uSampler, vec2(vTextureCoord.s, vTextureCoord.t));
-            gl_FragColor = col * opacity;
-            gl_FragColor.rgb *= dt;
-            gl_FragColor.rgb += atm * uAtmosphereColor;
-        }
-    `;
+    const fragShaderText = LIT_TEXTURED_FRAGMENT_SHADER;
 
     const vertexShaderText = `\
         attribute vec3 aVertexPosition;
@@ -1262,33 +1268,7 @@ ModelShaderTan.atmosphereColorLoc = 0;
 ModelShaderTan.init = function (renderContext) {
     var gl = renderContext.gl;
 
-    const fragShaderText = `\
-        precision mediump float;
-
-        varying vec2 vTextureCoord;
-        varying vec3 vNormal;
-        varying vec3 vCamVector;
-
-        uniform sampler2D uSampler;
-        uniform float opacity;
-        uniform vec3 uSunPosition;
-        uniform float uMinBrightness;
-        uniform vec3 uAtmosphereColor;
-
-        void main(void) {
-            vec3 normal = normalize(vNormal);
-            vec3 camVN = normalize(vCamVector);
-            vec3 cam = normalize(vec3(0.0,0.0,-1.0));
-            float dt = uMinBrightness + pow(max(0.0,- dot(normal,uSunPosition)),0.5);
-            float atm = max(0.0, 1.0 - 2.5 * dot(cam,camVN)) + 0.3 * dt;
-            atm = (dt > uMinBrightness) ? atm : 0.0;
-            if ( uMinBrightness == 1.0 ) { dt = 1.0; atm= 0.0; }
-            vec4 col = texture2D(uSampler, vec2(vTextureCoord.s, vTextureCoord.t));
-            gl_FragColor = col * opacity;
-            gl_FragColor.rgb *= dt;
-            gl_FragColor.rgb += atm * uAtmosphereColor;
-        }
-    `;
+    const fragShaderText = LIT_TEXTURED_FRAGMENT_SHADER;
 
     const vertexShaderText = `\
         attribute vec3 aVertexPosition;
@@ -1405,37 +1385,12 @@ TileShader.sunPosition = Vector3d.create(-1, -1, -1);
 TileShader.minLightingBrightness = 1;
 TileShader.atmosphereColor = Color.fromArgb(0, 0, 0, 0);
 TileShader.atmosphereColorLoc = 0;
+TileShader._WVP = null;
 
 TileShader.init = function (renderContext) {
     var gl = renderContext.gl;
 
-    const fragShaderText = `\
-        precision mediump float;
-
-        varying vec2 vTextureCoord;
-        varying vec3 vNormal;
-        varying vec3 vCamVector;
-
-        uniform sampler2D uSampler;
-        uniform float opacity;
-        uniform vec3 uSunPosition;
-        uniform float uMinBrightness;
-        uniform vec3 uAtmosphereColor;
-
-        void main(void) {
-            vec3 normal = normalize(vNormal);
-            vec3 camVN = normalize(vCamVector);
-            vec3 cam = normalize(vec3(0.0,0.0,-1.0));
-            float dt = uMinBrightness + pow(max(0.0,- dot(normal,uSunPosition)),0.5);
-            float atm = max(0.0, 1.0 - 2.5 * dot(cam,camVN)) + 0.3 * dt;
-            atm = (dt > uMinBrightness) ? atm : 0.0;
-            if ( uMinBrightness == 1.0 ) { dt = 1.0; atm = 0.0; }
-            vec4 col = texture2D(uSampler, vec2(vTextureCoord.s, vTextureCoord.t));
-            gl_FragColor = col * opacity;
-            gl_FragColor.rgb *= dt;
-            gl_FragColor.rgb += atm * uAtmosphereColor;
-        }
-    `;
+    const fragShaderText = LIT_TEXTURED_FRAGMENT_SHADER;
 
     const vertexShaderText = `\
         attribute vec3 aVertexPosition;
@@ -1474,8 +1429,8 @@ TileShader.init = function (renderContext) {
     gl.useProgram(TileShader._prog);
     TileShader.vertLoc = gl.getAttribLocation(TileShader._prog, 'aVertexPosition');
     TileShader.textureLoc = gl.getAttribLocation(TileShader._prog, 'aTextureCoord');
-    TileShader.projMatLoc = gl.getUniformLocation(TileShader._prog, 'uPMatrix');
     TileShader.mvMatLoc = gl.getUniformLocation(TileShader._prog, 'uMVMatrix');
+    TileShader.projMatLoc = gl.getUniformLocation(TileShader._prog, 'uPMatrix');
     TileShader.sampLoc = gl.getUniformLocation(TileShader._prog, 'uSampler');
     TileShader.centerScreenLoc = gl.getUniformLocation(TileShader._prog, 'uCenterScreen');
     TileShader.centerWorldLoc = gl.getUniformLocation(TileShader._prog, 'uCenterWorld');
@@ -1487,71 +1442,103 @@ TileShader.init = function (renderContext) {
     set_tileDemEnabled(true);
     gl.enable(WEBGL.BLEND);
     gl.blendFunc(WEBGL.SRC_ALPHA, WEBGL.ONE_MINUS_SRC_ALPHA);
+    gl.uniform1i(TileShader.sampLoc, 0);
     TileShader.initialized = true;
 };
 
-TileShader.use = function (renderContext, vertex, index, texture, opacity, noDepth, centerWorld, smooth=true) {
+TileShader.begin = function (renderContext, opacity, noDepth, smooth = true) {
+    var gl = renderContext.gl;
+    if (!gl) return;
+
+    if (!TileShader.initialized) {
+        TileShader.init(renderContext);
+    }
+    gl.useProgram(TileShader._prog);
+    gl.activeTexture(WEBGL.TEXTURE0);
+
+    TileShader._smooth = smooth;
+
+    var mvMat = Matrix3d.multiplyMatrix(renderContext.get_world(), renderContext.get_view());
+    TileShader._WVP = Matrix3d.multiplyMatrix(mvMat, renderContext.get_projection());
+    gl.uniform1f(TileShader.opacityLoc, opacity);
+    gl.uniform1f(TileShader.minBrightnessLoc, (renderContext.lighting) ? TileShader.minLightingBrightness : 1);
+    if (renderContext.lighting) {
+        gl.uniform3f(TileShader.atmosphereColorLoc, TileShader.atmosphereColor.r / 255, TileShader.atmosphereColor.g / 255, TileShader.atmosphereColor.b / 255);
+    } else {
+        gl.uniform3f(TileShader.atmosphereColorLoc, 0, 0, 0);
+    }
+
+    TileShader.sunPosition.normalize();
+    var mvInv = renderContext.get_view().clone();
+    mvInv.set_m41(0);
+    mvInv.set_m42(0);
+    mvInv.set_m43(0);
+    mvInv.set_m44(1);
+    var sp = Vector3d._transformCoordinate(TileShader.sunPosition, mvInv);
+    sp.normalize();
+    gl.uniform3f(TileShader.sunLoc, -sp.x, -sp.y, -sp.z);
+
+    gl.uniformMatrix4fv(TileShader.mvMatLoc, false, mvMat.floatArray());
+    gl.uniformMatrix4fv(TileShader.projMatLoc, false, renderContext.get_projection().floatArray());
+
+    disableVertexAttribArrays(gl);
+    gl.enableVertexAttribArray(TileShader.vertLoc);
+    gl.enableVertexAttribArray(TileShader.textureLoc);
+    gl.enable(WEBGL.BLEND);
+    if (renderContext.space || noDepth) {
+        gl.disable(WEBGL.DEPTH_TEST);
+    } else {
+        gl.enable(WEBGL.DEPTH_TEST);
+    }
+    if (noDepth) {
+        gl.blendFunc(WEBGL.SRC_ALPHA, WEBGL.ONE);
+    } else {
+        gl.blendFunc(WEBGL.SRC_ALPHA, WEBGL.ONE_MINUS_SRC_ALPHA);
+    }
+};
+
+TileShader.bindTile = function (renderContext, vertexBuffer, texture, centerWorld) {
+    var gl = renderContext.gl;
+    if (!gl) return;
+
     if (texture == null) {
         texture = Texture.getEmpty();
     }
-    var gl = renderContext.gl;
-    if (gl != null) {
-        if (!TileShader.initialized) {
-            TileShader.init(renderContext);
-        }
-        gl.useProgram(TileShader._prog);
-        var mvMat = Matrix3d.multiplyMatrix(renderContext.get_world(), renderContext.get_view());
-        gl.uniform1f(TileShader.opacityLoc, opacity);
-        gl.uniform1f(TileShader.minBrightnessLoc, (renderContext.lighting) ? TileShader.minLightingBrightness : 1);
-        if (renderContext.lighting) {
-            gl.uniform3f(TileShader.atmosphereColorLoc, TileShader.atmosphereColor.r / 255, TileShader.atmosphereColor.g / 255, TileShader.atmosphereColor.b / 255);
-        } else {
-            gl.uniform3f(TileShader.atmosphereColorLoc, 0, 0, 0);
-        }
-        gl.uniform3f(TileShader.centerWorldLoc, centerWorld.x, centerWorld.y, centerWorld.z);
+    gl.bindTexture(WEBGL.TEXTURE_2D, texture);
 
-        // "This would be clearer by making the 'centerWorld' parameter optional. Unfortunately, that's not allowed in C# 2.0"
-        if (centerWorld.lengthSq() > 0.001) {
-            var wvp = Matrix3d.multiplyMatrix(mvMat, renderContext.get_projection());
-            var centerScreen = wvp.transform(centerWorld);
-            gl.uniform3f(TileShader.centerScreenLoc, centerScreen.x, centerScreen.y, centerScreen.z);
-        } else {
-            gl.uniform3f(TileShader.centerScreenLoc, 0, 0, 0);
-        }
-        gl.uniformMatrix4fv(TileShader.mvMatLoc, false, mvMat.floatArray());
-        gl.uniformMatrix4fv(TileShader.projMatLoc, false, renderContext.get_projection().floatArray());
-        TileShader.sunPosition.normalize();
-        var mvInv = renderContext.get_view().clone();
-        mvInv.set_m41(0);
-        mvInv.set_m42(0);
-        mvInv.set_m43(0);
-        mvInv.set_m44(1);
-        var sp = Vector3d._transformCoordinate(TileShader.sunPosition, mvInv);
-        sp.normalize();
-        gl.uniform3f(TileShader.sunLoc, -sp.x, -sp.y, -sp.z);
-        gl.uniform1i(TileShader.sampLoc, 0);
-        if (renderContext.space || noDepth) {
-            gl.disable(WEBGL.DEPTH_TEST);
-        } else {
-            gl.enable(WEBGL.DEPTH_TEST);
-        }
-        disableVertexAttribArrays(gl);
-        gl.bindBuffer(WEBGL.ARRAY_BUFFER, vertex);
-        gl.enableVertexAttribArray(TileShader.vertLoc);
-        gl.enableVertexAttribArray(TileShader.textureLoc);
-        gl.vertexAttribPointer(TileShader.vertLoc, 3, WEBGL.FLOAT, false, 20, 0);
-        gl.vertexAttribPointer(TileShader.textureLoc, 2, WEBGL.FLOAT, false, 20, 12);
-        gl.activeTexture(WEBGL.TEXTURE0);
-        gl.bindTexture(WEBGL.TEXTURE_2D, texture);
-        gl.bindBuffer(WEBGL.ELEMENT_ARRAY_BUFFER, index);
-        gl.texParameteri(WEBGL.TEXTURE_2D, WEBGL.TEXTURE_MIN_FILTER, smooth ? WEBGL.LINEAR_MIPMAP_NEAREST : WEBGL.NEAREST_MIPMAP_NEAREST);
-        gl.texParameteri(WEBGL.TEXTURE_2D, WEBGL.TEXTURE_MAG_FILTER, smooth ? WEBGL.LINEAR : WEBGL.NEAREST);
-        gl.enable(WEBGL.BLEND);
-        if (noDepth) {
-            gl.blendFunc(WEBGL.SRC_ALPHA, WEBGL.ONE);
-        } else {
-            gl.blendFunc(WEBGL.SRC_ALPHA, WEBGL.ONE_MINUS_SRC_ALPHA);
-        }
+    // "This would be clearer by making the 'centerWorld' parameter optional. Unfortunately, that's not allowed in C# 2.0"
+    if (centerWorld.lengthSq() > 0.001) {
+        var centerScreen = TileShader._WVP.transform(centerWorld);
+        gl.uniform3f(TileShader.centerScreenLoc, centerScreen.x, centerScreen.y, centerScreen.z);
+    } else {
+        gl.uniform3f(TileShader.centerScreenLoc, 0, 0, 0);
+    }
+    gl.uniform3f(TileShader.centerWorldLoc, centerWorld.x, centerWorld.y, centerWorld.z);
+
+    gl.bindBuffer(WEBGL.ARRAY_BUFFER, vertexBuffer);
+    if (texture._tileSmooth != TileShader._smooth) {
+        gl.texParameteri(WEBGL.TEXTURE_2D, WEBGL.TEXTURE_MIN_FILTER, TileShader._smooth ? WEBGL.LINEAR_MIPMAP_NEAREST : WEBGL.NEAREST_MIPMAP_NEAREST);
+        gl.texParameteri(WEBGL.TEXTURE_2D, WEBGL.TEXTURE_MAG_FILTER, TileShader._smooth ? WEBGL.LINEAR : WEBGL.NEAREST);
+        texture._tileSmooth = TileShader._smooth;
+    }
+    gl.vertexAttribPointer(TileShader.vertLoc, 3, WEBGL.FLOAT, false, 20, 0);
+    gl.vertexAttribPointer(TileShader.textureLoc, 2, WEBGL.FLOAT, false, 20, 12);
+};
+
+TileShader.drawPart = function (renderContext, indexBuffer, indexCount) {
+    var gl = renderContext.gl;
+    if (!gl) return;
+
+    gl.bindBuffer(WEBGL.ELEMENT_ARRAY_BUFFER, indexBuffer);
+    gl.drawElements(WEBGL.TRIANGLES, indexCount, WEBGL.UNSIGNED_SHORT, 0);
+};
+
+TileShader.use = function (renderContext, vertex, index, texture, opacity, noDepth, centerWorld, smooth = true) {
+    TileShader.begin(renderContext, opacity, noDepth, smooth);
+    TileShader.bindTile(renderContext, vertex, texture, centerWorld);
+
+    if (index != null && renderContext.gl != null) {
+        renderContext.gl.bindBuffer(WEBGL.ELEMENT_ARRAY_BUFFER, index);
     }
 };
 
@@ -1576,6 +1563,7 @@ FitsShader.max = 0;
 FitsShader.transparentBlack = false;
 FitsShader.containsBlanks = false;
 FitsShader.scaleType = 0;
+FitsShader._WVP = null;
 
 FitsShader.init = function (renderContext) {
     var gl = renderContext.gl;
@@ -1658,9 +1646,9 @@ FitsShader.init = function (renderContext) {
 
         void main(void) {
             if(length(uCenterScreen) > 0.0000001) {
-                gl_Position = uPMatrix * uMVMatrix * vec4(aVertexPosition, 0.0) + vec4(uCenterScreen, 1.0);
+                    gl_Position = uPMatrix * uMVMatrix * vec4(aVertexPosition, 0.0) + vec4(uCenterScreen, 1.0);
             } else {
-                gl_Position = uPMatrix * uMVMatrix * vec4(aVertexPosition, 1.0);
+                    gl_Position = uPMatrix * uMVMatrix * vec4(aVertexPosition, 1.0);
             }
 
             vTextureCoord = aTextureCoord;
@@ -1688,68 +1676,111 @@ FitsShader.init = function (renderContext) {
     FitsShader.opacityLoc = gl.getUniformLocation(FitsShader._prog, 'opacity');
     set_tileUvMultiple(1);
     set_tileDemEnabled(true);
+    gl.uniform1i(FitsShader.sampLoc, 0);
+    gl.uniform1i(FitsShader.colorLoc, 1);
     gl.enable(WEBGL.BLEND);
     gl.blendFunc(WEBGL.SRC_ALPHA, WEBGL.ONE_MINUS_SRC_ALPHA);
     FitsShader.initialized = true;
 };
 
-FitsShader.use = function (renderContext, vertex, index, texture, opacity, noDepth, centerWorld, smooth=false) {
+FitsShader.begin = function (renderContext, opacity, noDepth, fitsProperties, smooth = true) {
+    var gl = renderContext.gl;
+    if (!gl) return;
+
+    if (!FitsShader.initialized) {
+        FitsShader.init(renderContext);
+    }
+    gl.useProgram(FitsShader._prog);
+    FitsShader._smooth = smooth;
+
+    ColorMapContainer.bindColorMapTexture(gl, fitsProperties.colorMapName);
+
+    gl.activeTexture(WEBGL.TEXTURE0);
+
+    var mvMat = Matrix3d.multiplyMatrix(renderContext.get_world(), renderContext.get_view());
+    FitsShader._WVP = Matrix3d.multiplyMatrix(mvMat, renderContext.get_projection());
+    gl.uniform1f(FitsShader.opacityLoc, opacity);
+    gl.uniformMatrix4fv(FitsShader.mvMatLoc, false, mvMat.floatArray());
+    gl.uniformMatrix4fv(FitsShader.projMatLoc, false, renderContext.get_projection().floatArray());
+
+    gl.uniform1f(FitsShader.blank, fitsProperties.blankValue);
+    gl.uniform1f(FitsShader.bzero, fitsProperties.bZero);
+    gl.uniform1f(FitsShader.bscale, fitsProperties.bScale);
+    gl.uniform1f(FitsShader.minLoc, fitsProperties.lowerCut);
+    gl.uniform1f(FitsShader.maxLoc, fitsProperties.upperCut);
+    gl.uniform1i(FitsShader.transparentBlackLoc, fitsProperties.transparentBlack);
+    gl.uniform1i(FitsShader.containsBlanksLoc, fitsProperties.containsBlanks);
+    gl.uniform1i(FitsShader.scalingLocation, fitsProperties.scaleType);
+
+    disableVertexAttribArrays(gl);
+    gl.enableVertexAttribArray(FitsShader.vertLoc);
+    gl.enableVertexAttribArray(FitsShader.textureLoc);
+
+    gl.enable(WEBGL.BLEND);
+    if (renderContext.space || noDepth) {
+        gl.disable(WEBGL.DEPTH_TEST);
+    } else {
+        gl.enable(WEBGL.DEPTH_TEST);
+    }
+    if (noDepth) {
+        gl.blendFunc(WEBGL.SRC_ALPHA, WEBGL.ONE);
+    } else {
+        gl.blendFunc(WEBGL.SRC_ALPHA, WEBGL.ONE_MINUS_SRC_ALPHA);
+    }
+
+};
+
+FitsShader.bindTile = function (renderContext, vertexBuffer, texture, centerWorld) {
+    var gl = renderContext.gl;
+    if (!gl) return;
+
     if (texture == null) {
         texture = Texture.getEmpty();
     }
-    var gl = renderContext.gl;
-    if (gl != null) {
-        if (!FitsShader.initialized) {
-            FitsShader.init(renderContext);
-        }
-        gl.useProgram(FitsShader._prog);
-        var mvMat = Matrix3d.multiplyMatrix(renderContext.get_world(), renderContext.get_view());
-        gl.uniform1f(FitsShader.opacityLoc, opacity);
-        gl.uniformMatrix4fv(FitsShader.mvMatLoc, false, mvMat.floatArray());
-        gl.uniformMatrix4fv(FitsShader.projMatLoc, false, renderContext.get_projection().floatArray());
+    gl.bindTexture(WEBGL.TEXTURE_2D, texture);
 
-        // "This would be clearer by making the 'centerWorld' parameter optional. Unfortunately, that's not allowed in C# 2.0"
-        if (centerWorld.lengthSq() > 0.001) {
-            var wvp = Matrix3d.multiplyMatrix(mvMat, renderContext.get_projection());
-            var centerScreen = wvp.transform(centerWorld);
-            gl.uniform3f(FitsShader.centerScreenLoc, centerScreen.x, centerScreen.y, centerScreen.z);
-        } else {
-            gl.uniform3f(FitsShader.centerScreenLoc, 0, 0, 0);
-        }
+    // "This would be clearer by making the 'centerWorld' parameter optional. Unfortunately, that's not allowed in C# 2.0"
+    if (centerWorld.lengthSq() > 0.001) {
+        var centerScreen = FitsShader._WVP.transform(centerWorld);
+        gl.uniform3f(FitsShader.centerScreenLoc, centerScreen.x, centerScreen.y, centerScreen.z);
+    } else {
+        gl.uniform3f(FitsShader.centerScreenLoc, 0, 0, 0);
+    }
 
-        gl.uniform1i(FitsShader.sampLoc, 0);
-        gl.uniform1i(FitsShader.colorLoc, 1);
-        gl.uniform1f(FitsShader.blank, FitsShader.blankValue);
-        gl.uniform1f(FitsShader.bzero, FitsShader.bZero);
-        gl.uniform1f(FitsShader.bscale, FitsShader.bScale);
-        gl.uniform1f(FitsShader.minLoc, FitsShader.min);
-        gl.uniform1f(FitsShader.maxLoc, FitsShader.max);
-        gl.uniform1i(FitsShader.transparentBlackLoc, FitsShader.transparentBlack);
-        gl.uniform1i(FitsShader.containsBlanksLoc, FitsShader.containsBlanks);
-        gl.uniform1i(FitsShader.scalingLocation, FitsShader.scaleType);
-        if (renderContext.space || noDepth) {
-            gl.disable(WEBGL.DEPTH_TEST);
-        } else {
-            gl.enable(WEBGL.DEPTH_TEST);
-        }
-        disableVertexAttribArrays(gl);
-        gl.bindBuffer(WEBGL.ARRAY_BUFFER, vertex);
-        gl.enableVertexAttribArray(FitsShader.vertLoc);
-        gl.enableVertexAttribArray(FitsShader.textureLoc);
-        gl.vertexAttribPointer(FitsShader.vertLoc, 3, WEBGL.FLOAT, false, 20, 0);
-        gl.vertexAttribPointer(FitsShader.textureLoc, 2, WEBGL.FLOAT, false, 20, 12);
-        gl.activeTexture(WEBGL.TEXTURE0);
-        gl.bindTexture(WEBGL.TEXTURE_2D, texture);
-        gl.bindBuffer(WEBGL.ELEMENT_ARRAY_BUFFER, index);
-        var filter = renderContext._floatLinear && smooth ? WEBGL.LINEAR : WEBGL.NEAREST;
+    gl.bindBuffer(WEBGL.ARRAY_BUFFER, vertexBuffer);
+    if (texture._fitsSmooth != FitsShader._smooth) {
+        var filter = renderContext._floatLinear && FitsShader._smooth ? WEBGL.LINEAR : WEBGL.NEAREST;
         gl.texParameteri(WEBGL.TEXTURE_2D, WEBGL.TEXTURE_MIN_FILTER, filter);
         gl.texParameteri(WEBGL.TEXTURE_2D, WEBGL.TEXTURE_MAG_FILTER, filter);
-        gl.enable(WEBGL.BLEND);
-        if (noDepth) {
-            gl.blendFunc(WEBGL.SRC_ALPHA, WEBGL.ONE);
-        } else {
-            gl.blendFunc(WEBGL.SRC_ALPHA, WEBGL.ONE_MINUS_SRC_ALPHA);
-        }
+        texture._fitsSmooth = FitsShader._smooth;
+    }
+    gl.vertexAttribPointer(FitsShader.vertLoc, 3, WEBGL.FLOAT, false, 20, 0);
+    gl.vertexAttribPointer(FitsShader.textureLoc, 2, WEBGL.FLOAT, false, 20, 12);
+};
+
+FitsShader.drawPart = function (renderContext, indexBuffer, indexCount) {
+    var gl = renderContext.gl;
+    if (!gl) return;
+
+    gl.bindBuffer(WEBGL.ELEMENT_ARRAY_BUFFER, indexBuffer);
+    gl.drawElements(WEBGL.TRIANGLES, indexCount, WEBGL.UNSIGNED_SHORT, 0);
+};
+
+FitsShader.use = function (renderContext, vertex, index, texture, opacity, noDepth, centerWorld, smooth = false) {
+    var fitsProperties = {
+        lowerCut: FitsShader.min,
+        upperCut: FitsShader.max,
+        containsBlanks: FitsShader.containsBlanks,
+        blankValue: FitsShader.blankValue,
+        bZero: FitsShader.bZero,
+        bScale: FitsShader.bScale,
+        scaleType: FitsShader.scaleType,
+        transparentBlack: FitsShader.transparentBlack
+    };
+    FitsShader.begin(renderContext, opacity, noDepth, fitsProperties, smooth);
+    FitsShader.bindTile(renderContext, vertex, texture, centerWorld);
+    if (index != null && renderContext.gl != null) {
+        renderContext.gl.bindBuffer(WEBGL.ELEMENT_ARRAY_BUFFER, index);
     }
 };
 
@@ -1817,7 +1848,7 @@ ImageShader.init = function (renderContext) {
     ImageShader.initialized = true;
 };
 
-ImageShader.use = function (renderContext, vertex, index, texture, opacity, noDepth, smooth=true) {
+ImageShader.use = function (renderContext, vertex, index, texture, opacity, noDepth, smooth = true) {
     if (texture == null) {
         texture = Texture.getEmpty();
     }
@@ -2027,7 +2058,7 @@ SpriteShader.init = function (renderContext) {
     SpriteShader.initialized = true;
 };
 
-SpriteShader.use = function (renderContext, vertex, texture, opacity=1) {
+SpriteShader.use = function (renderContext, vertex, texture, opacity = 1) {
     if (texture == null) {
         texture = Texture.getEmpty();
     }
@@ -2119,7 +2150,7 @@ ShapeSpriteShader.init = function (renderContext) {
     ShapeSpriteShader.initialized = true;
 };
 
-ShapeSpriteShader.use = function (renderContext, vertex, opacity=1) {
+ShapeSpriteShader.use = function (renderContext, vertex, opacity = 1) {
     var gl = renderContext.gl;
     if (gl != null) {
         if (!ShapeSpriteShader.initialized) {
@@ -2167,22 +2198,22 @@ TextShader.init = function (renderContext) {
 
     let fragShaderText;
     if (useGlVersion2) {
-        fragShaderText = 
-          `#version 300 es
-          precision mediump sampler2DArray;
-          precision mediump float;
+        fragShaderText =
+        `#version 300 es
+         precision mediump sampler2DArray;
+         precision mediump float;
 
-          in vec2 vTextureCoord;
-          in float vTextureLayer;
-          uniform vec4 uColor;
-          uniform sampler2DArray uSampler;
+         in vec2 vTextureCoord;
+         in float vTextureLayer;
+         uniform vec4 uColor;
+         uniform sampler2DArray uSampler;
 
-          out vec4 fragColor;
+         out vec4 fragColor;
 
-          void main(void) {
-              vec4 texColor = texture(uSampler, vec3(vTextureCoord.s, vTextureCoord.t, vTextureLayer));
-              fragColor = uColor * texColor;
-          }
+         void main(void) {
+             vec4 texColor = texture(uSampler, vec3(vTextureCoord.s, vTextureCoord.t, vTextureLayer));
+             fragColor = uColor * texColor;
+         }
         `;
     } else {
 
@@ -2195,27 +2226,27 @@ TextShader.init = function (renderContext) {
         // Thus the workaround is to use the index in a Kronecker delta (with a bit of leeway) to only sample the relevant texture 
         var sampleTextureText = "";
         for (let i = 0; i < TextShader.textureCount; i++) {
-            sampleTextureText += `if (delta(vTextureLayer, ${i}.0, 0.1) > 0.0) {\n    texColor += texture2D(uSampler[${i}], vTextureCoord);\n}\n`;
+            sampleTextureText += `if (delta(vTextureLayer, ${i}.0, 0.1) > 0.0) {\n        texColor += texture2D(uSampler[${i}], vTextureCoord);\n}\n`;
         }
 
         fragShaderText = `
-          precision mediump float;
+            precision mediump float;
 
-          varying vec2 vTextureCoord;
-          varying float vTextureLayer;
-          uniform vec4 uColor;
-          uniform sampler2D uSampler[${TextShader.textureCount}];
+            varying vec2 vTextureCoord;
+            varying float vTextureLayer;
+            uniform vec4 uColor;
+            uniform sampler2D uSampler[${TextShader.textureCount}];
 
-          float delta(float x, float target, float epsilon) {
-              return step(target - epsilon, x) * step(x, target + epsilon);
-          }
+            float delta(float x, float target, float epsilon) {
+                return step(target - epsilon, x) * step(x, target + epsilon);
+            }
 
-          void main(void) {
-              int index = int(vTextureLayer);
-              vec4 texColor = vec4(0.0);
-              ${sampleTextureText};
-              gl_FragColor = uColor * texColor;
-          }
+            void main(void) {
+                int index = int(vTextureLayer);
+                vec4 texColor = vec4(0.0);
+                ${sampleTextureText};
+                gl_FragColor = uColor * texColor;
+            }
         `;
     }
 
@@ -2268,7 +2299,7 @@ TextShader.set_textureCount = function (number) {
     }
 }
 
-TextShader.use = function (renderContext, vertex, texture, color, opacity=1) {
+TextShader.use = function (renderContext, vertex, texture, color, opacity = 1) {
     if (texture == null) {
         texture = TextureArray.getEmpty();
     }
@@ -2358,27 +2389,27 @@ FilledCircleShader.init = function (renderContext) {
         uniform float border;
 
         void main() {
-          vec2 p = gl_PointCoord - vec2(0.5);
-          float r = length(p);
-          float borderWidth = ${borderWidth};
+            vec2 p = gl_PointCoord - vec2(0.5);
+            float r = length(p);
+            float borderWidth = ${borderWidth};
 
-          float core = smoothstep(0.50, 0.30, r);
-          vec3 col = vColor.rgb * mix(0.85, 1.15, core);
-          float alpha = 1.0;
-          if (border > 0.5)
-          {
-              float borderMix = smoothstep(0.40 - borderWidth, 0.40 + borderWidth, r);
-              col = mix(col, vec3(0.0), borderMix);
-              alpha = 1.0 - smoothstep(0.50 - borderWidth, 0.50 + borderWidth, r);
-          }
-          else
-          {
-              alpha = smoothstep(0.50, 0.46, r);
-          }
+            float core = smoothstep(0.50, 0.30, r);
+            vec3 col = vColor.rgb * mix(0.85, 1.15, core);
+            float alpha = 1.0;
+            if (border > 0.5)
+            {
+                float borderMix = smoothstep(0.40 - borderWidth, 0.40 + borderWidth, r);
+                col = mix(col, vec3(0.0), borderMix);
+                alpha = 1.0 - smoothstep(0.50 - borderWidth, 0.50 + borderWidth, r);
+            }
+            else
+            {
+                alpha = smoothstep(0.50, 0.46, r);
+            }
 
-          ${fragOutVar} = vec4(col, opacity * alpha * vColor.a);
+            ${fragOutVar} = vec4(col, opacity * alpha * vColor.a);
         }
-      `;
+    `;
 
     var vertexShaderText = timeSeriesPointVertexShaderText(useGlVersion2, false);
     setupShadersAndProgram(FilledCircleShader, gl, vertexShaderText, fragShaderText);
@@ -2506,27 +2537,27 @@ FilledCircleQuadShader.init = function (renderContext) {
         uniform float border;
 
         void main() {
-          vec2 p = vTextureCoord - vec2(0.5);
-          float r = length(p);
-          float borderWidth = ${borderWidth};
+            vec2 p = vTextureCoord - vec2(0.5);
+            float r = length(p);
+            float borderWidth = ${borderWidth};
 
-          float core = smoothstep(0.50, 0.30, r);
-          vec3 col = vColor.rgb * mix(0.85, 1.15, core);
-          float alpha = 1.0;
-          if (border > 0.5)
-          {
-              float borderMix = smoothstep(0.40 - borderWidth, 0.40 + borderWidth, r);
-              col = mix(col, vec3(0.0), borderMix);
-              alpha = 1.0 - smoothstep(0.50 - borderWidth, 0.50 + borderWidth, r);
-          }
-          else
-          {
-              alpha = smoothstep(0.50, 0.46, r);
-          }
+            float core = smoothstep(0.50, 0.30, r);
+            vec3 col = vColor.rgb * mix(0.85, 1.15, core);
+            float alpha = 1.0;
+            if (border > 0.5)
+            {
+                float borderMix = smoothstep(0.40 - borderWidth, 0.40 + borderWidth, r);
+                col = mix(col, vec3(0.0), borderMix);
+                alpha = 1.0 - smoothstep(0.50 - borderWidth, 0.50 + borderWidth, r);
+            }
+            else
+            {
+                alpha = smoothstep(0.50, 0.46, r);
+            }
 
-          ${fragOutVar} = vec4(col, opacity * alpha * vColor.a);
+            ${fragOutVar} = vec4(col, opacity * alpha * vColor.a);
         }
-      `;
+    `;
 
     var vertexShaderText = timeSeriesPointVertexShaderText(useGlVersion2, true);
     setupShadersAndProgram(FilledCircleQuadShader, gl, vertexShaderText, fragShaderText);
@@ -2643,72 +2674,72 @@ FilledNGonShader.init = function (renderContext) {
     var borderWidth = derivatives ? "fwidth(r)" : "0.012";
     var extensionDeclaration = (derivatives && !useGlVersion2) ? "#extension GL_OES_standard_derivatives : enable" : "";
     var keywords = shaderKeywords(useGlVersion2);
-    var fragOutDeclaration = useGlVersion2 ? "out vec4 fragColor;" : ""; 
+    var fragOutDeclaration = useGlVersion2 ? "out vec4 fragColor;" : "";
     var fragOutVar = useGlVersion2 ? "fragColor" : "gl_FragColor";
-    
+
     var fragShaderText = `\
-      ${keywords.versionDeclaration}
-      ${extensionDeclaration}
-      precision mediump float;
-      ${keywords.fragmentIn} vec4 vColor;
-      ${fragOutDeclaration}
-      uniform float opacity;
-      uniform float border;
-      uniform float n;
+        ${keywords.versionDeclaration}
+        ${extensionDeclaration}
+        precision mediump float;
+        ${keywords.fragmentIn} vec4 vColor;
+        ${fragOutDeclaration}
+        uniform float opacity;
+        uniform float border;
+        uniform float n;
 
-      // The idea here is that the complex roots of unity form a regular n-gon
-      // so we can use the canonical map into R^2 to get an n-gon in the plane.
-      // Additionally, if our point has standard position angle theta,
-      // the closest side will be the one between the two roots whose angles
-      // theta lies between
-  
-      // Also, for aesthetic reasons - the roots of unit n-gon always has a vertex at (1, 0)
-      // (corresponding to theta = 0).
-      // But we typically would prefer to always have a horizontal side along the bottom instead
-      // so we modify our angles to account for that
+        // The idea here is that the complex roots of unity form a regular n-gon
+        // so we can use the canonical map into R^2 to get an n-gon in the plane.
+        // Additionally, if our point has standard position angle theta,
+        // the closest side will be the one between the two roots whose angles
+        // theta lies between
+    
+        // Also, for aesthetic reasons - the roots of unit n-gon always has a vertex at (1, 0)
+        // (corresponding to theta = 0).
+        // But we typically would prefer to always have a horizontal side along the bottom instead
+        // so we modify our angles to account for that
 
-      mat2 rotate2d(float angle) {
-        float s = sin(angle);
-        float c = cos(angle);
-        return mat2(c, s, -s, c);
-      }
-
-      void main() {
-        float pi = 3.1415926;
-        float twoPi = 2.0 * pi;
-        float sliceSize = twoPi / n;
-        float rotation = 0.5 * (pi - sliceSize);
-        vec2 p = 2.0 * gl_PointCoord - vec2(1.0);  // [0, 1]^2 -> [-1, 1]^2
-        // y runs top-down, but we want bottom-up
-        p.y = -p.y;
-        p = rotate2d(rotation) * p;
-        float angle = mod(atan(p.y, p.x), twoPi);
-        
-        float k = floor(angle / sliceSize);
-        float mid = (k + 0.5) * sliceSize;
-        float apothem = cos(pi / n);
-        float r = 0.51 * dot(p, vec2(cos(mid), sin(mid))) / apothem;
-
-        float borderWidth = ${borderWidth};
-        float alpha = 1.0;
-        float core = smoothstep(0.50, 0.30, r);
-        vec3 col = vColor.rgb * mix(0.85, 1.15, core);
-        if (border > 0.5) 
-        {
-          float borderMix = smoothstep(0.40 - borderWidth, 0.40 + borderWidth, r);
-          col = mix(col, vec3(0.0), borderMix);
-          alpha = 1.0 - smoothstep(0.50 - borderWidth, 0.50 + borderWidth, r);
-        }
-        else
-        {
-          alpha = smoothstep(0.5, 0.46, r);
+        mat2 rotate2d(float angle) {
+            float s = sin(angle);
+            float c = cos(angle);
+            return mat2(c, s, -s, c);
         }
 
-        ${fragOutVar} = vec4(col, opacity * alpha * vColor.a);
-      }
+        void main() {
+            float pi = 3.1415926;
+            float twoPi = 2.0 * pi;
+            float sliceSize = twoPi / n;
+            float rotation = 0.5 * (pi - sliceSize);
+            vec2 p = 2.0 * gl_PointCoord - vec2(1.0);    // [0, 1]^2 -> [-1, 1]^2
+            // y runs top-down, but we want bottom-up
+            p.y = -p.y;
+            p = rotate2d(rotation) * p;
+            float angle = mod(atan(p.y, p.x), twoPi);
+            
+            float k = floor(angle / sliceSize);
+            float mid = (k + 0.5) * sliceSize;
+            float apothem = cos(pi / n);
+            float r = 0.51 * dot(p, vec2(cos(mid), sin(mid))) / apothem;
+
+            float borderWidth = ${borderWidth};
+            float alpha = 1.0;
+            float core = smoothstep(0.50, 0.30, r);
+            vec3 col = vColor.rgb * mix(0.85, 1.15, core);
+            if (border > 0.5) 
+            {
+                float borderMix = smoothstep(0.40 - borderWidth, 0.40 + borderWidth, r);
+                col = mix(col, vec3(0.0), borderMix);
+                alpha = 1.0 - smoothstep(0.50 - borderWidth, 0.50 + borderWidth, r);
+            }
+            else
+            {
+                alpha = smoothstep(0.5, 0.46, r);
+            }
+
+            ${fragOutVar} = vec4(col, opacity * alpha * vColor.a);
+        }
     `;
 
-    var vertexShaderText = timeSeriesPointVertexShaderText(useGlVersion2, false); 
+    var vertexShaderText = timeSeriesPointVertexShaderText(useGlVersion2, false);
     setupShadersAndProgram(FilledNGonShader, gl, vertexShaderText, fragShaderText);
 
     gl.useProgram(FilledNGonShader._prog);
@@ -2737,7 +2768,7 @@ FilledNGonShader.init = function (renderContext) {
 
 FilledNGonShader.use = function (renderContext, vertex, opacity, zBuffer, jNow, decay, camera, scale, minSize, showFarSide, sky, border, mask, n) {
     if (!FilledNGonShader.initialized) {
-      FilledNGonShader.init(renderContext);
+        FilledNGonShader.init(renderContext);
     }
 
     var gl = renderContext.gl;
@@ -2824,73 +2855,73 @@ FilledNGonQuadShader.init = function (renderContext) {
     var borderWidth = derivatives ? "fwidth(r)" : "0.012";
     var extensionDeclaration = (derivatives && !useGlVersion2) ? "#extension GL_OES_standard_derivatives : enable" : "";
     var keywords = shaderKeywords(useGlVersion2);
-    var fragOutDeclaration = useGlVersion2 ? "out vec4 fragColor;" : ""; 
+    var fragOutDeclaration = useGlVersion2 ? "out vec4 fragColor;" : "";
     var fragOutVar = useGlVersion2 ? "fragColor" : "gl_FragColor";
-    
+
     var fragShaderText = `\
-      ${keywords.versionDeclaration}
-      ${extensionDeclaration}
-      precision mediump float;
-      ${keywords.fragmentIn} vec4 vColor;
-      ${keywords.fragmentIn} vec2 vTextureCoord;
-      ${fragOutDeclaration}
-      uniform float opacity;
-      uniform float border;
-      uniform float n;
+        ${keywords.versionDeclaration}
+        ${extensionDeclaration}
+        precision mediump float;
+        ${keywords.fragmentIn} vec4 vColor;
+        ${keywords.fragmentIn} vec2 vTextureCoord;
+        ${fragOutDeclaration}
+        uniform float opacity;
+        uniform float border;
+        uniform float n;
 
-      // The idea here is that the complex roots of unity form a regular n-gon
-      // so we can use the canonical map into R^2 to get an n-gon in the plane.
-      // Additionally, if our point has standard position angle theta,
-      // the closest side will be the one between the two roots whose angles
-      // theta lies between
-  
-      // Also, for aesthetic reasons - the roots of unit n-gon always has a vertex at (1, 0)
-      // (corresponding to theta = 0).
-      // But we typically would prefer to always have a horizontal side along the bottom instead
-      // so we modify our angles to account for that
+        // The idea here is that the complex roots of unity form a regular n-gon
+        // so we can use the canonical map into R^2 to get an n-gon in the plane.
+        // Additionally, if our point has standard position angle theta,
+        // the closest side will be the one between the two roots whose angles
+        // theta lies between
+    
+        // Also, for aesthetic reasons - the roots of unit n-gon always has a vertex at (1, 0)
+        // (corresponding to theta = 0).
+        // But we typically would prefer to always have a horizontal side along the bottom instead
+        // so we modify our angles to account for that
 
-      mat2 rotate2d(float angle) {
-        float s = sin(angle);
-        float c = cos(angle);
-        return mat2(c, s, -s, c);
-      }
-
-      void main() {
-        float pi = 3.1415926;
-        float twoPi = 2.0 * pi;
-        float sliceSize = twoPi / n;
-        float rotation = 0.5 * (pi - sliceSize);
-        vec2 p = 2.0 * vTextureCoord - vec2(1.0);  // [0, 1]^2 -> [-1, 1]^2
-        // y runs top-down, but we want bottom-up
-        p.y = -p.y;
-        p = rotate2d(rotation) * p;
-        float angle = mod(atan(p.y, p.x), twoPi);
-        
-        float k = floor(angle / sliceSize);
-        float mid = (k + 0.5) * sliceSize;
-        float apothem = cos(pi / n);
-        float r = 0.51 * dot(p, vec2(cos(mid), sin(mid))) / apothem;
-
-        float borderWidth = ${borderWidth};
-        float alpha = 1.0;
-        float core = smoothstep(0.50, 0.30, r);
-        vec3 col = vColor.rgb * mix(0.85, 1.15, core);
-        if (border > 0.5) 
-        {
-          float borderMix = smoothstep(0.40 - borderWidth, 0.40 + borderWidth, r);
-          col = mix(col, vec3(0.0), borderMix);
-          alpha = 1.0 - smoothstep(0.50 - borderWidth, 0.50 + borderWidth, r);
-        }
-        else
-        {
-          alpha = smoothstep(0.5, 0.46, r);
+        mat2 rotate2d(float angle) {
+            float s = sin(angle);
+            float c = cos(angle);
+            return mat2(c, s, -s, c);
         }
 
-        ${fragOutVar} = vec4(col, opacity * alpha * vColor.a);
-      }
+        void main() {
+            float pi = 3.1415926;
+            float twoPi = 2.0 * pi;
+            float sliceSize = twoPi / n;
+            float rotation = 0.5 * (pi - sliceSize);
+            vec2 p = 2.0 * vTextureCoord - vec2(1.0);    // [0, 1]^2 -> [-1, 1]^2
+            // y runs top-down, but we want bottom-up
+            p.y = -p.y;
+            p = rotate2d(rotation) * p;
+            float angle = mod(atan(p.y, p.x), twoPi);
+            
+            float k = floor(angle / sliceSize);
+            float mid = (k + 0.5) * sliceSize;
+            float apothem = cos(pi / n);
+            float r = 0.51 * dot(p, vec2(cos(mid), sin(mid))) / apothem;
+
+            float borderWidth = ${borderWidth};
+            float alpha = 1.0;
+            float core = smoothstep(0.50, 0.30, r);
+            vec3 col = vColor.rgb * mix(0.85, 1.15, core);
+            if (border > 0.5) 
+            {
+                float borderMix = smoothstep(0.40 - borderWidth, 0.40 + borderWidth, r);
+                col = mix(col, vec3(0.0), borderMix);
+                alpha = 1.0 - smoothstep(0.50 - borderWidth, 0.50 + borderWidth, r);
+            }
+            else
+            {
+                alpha = smoothstep(0.5, 0.46, r);
+            }
+
+            ${fragOutVar} = vec4(col, opacity * alpha * vColor.a);
+        }
     `;
 
-    var vertexShaderText = timeSeriesPointVertexShaderText(useGlVersion2, true); 
+    var vertexShaderText = timeSeriesPointVertexShaderText(useGlVersion2, true);
     setupShadersAndProgram(FilledNGonQuadShader, gl, vertexShaderText, fragShaderText);
 
     gl.useProgram(FilledNGonQuadShader._prog);
@@ -2922,7 +2953,7 @@ FilledNGonQuadShader.init = function (renderContext) {
 
 FilledNGonQuadShader.use = function (renderContext, vertex, opacity, zBuffer, jNow, decay, camera, scale, minSize, showFarSide, sky, border, mask, n) {
     if (!FilledNGonQuadShader.initialized) {
-      FilledNGonQuadShader.init(renderContext);
+        FilledNGonQuadShader.init(renderContext);
     }
 
     var gl = renderContext.gl;
