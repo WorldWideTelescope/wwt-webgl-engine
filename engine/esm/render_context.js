@@ -102,6 +102,17 @@ RenderContext.getTilesYForLevel = function (layer, level) {
     return layer.getTilesYForLevel(level);
 };
 
+// Tiles answer isPointInTile for longitudes in -180..180, but the camera's
+// longitude is not kept in range (gotoRADecZoom with ra = -east longitude
+// leaves it near -356 for a site at 3.6 E), so the ground-height lookup found
+// no tile there and returned 0, and the camera ignored the terrain.
+RenderContext._wrapLongitude = function (lng) {
+    if (!isFinite(lng) || (lng >= -180 && lng <= 180)) {
+        return lng;
+    }
+    return ((((lng + 180) % 360) + 360) % 360) - 180;
+};
+
 RenderContext.getTilesXForLevel = function (layer, level) {
     return layer.getTilesXForLevel(level);
 };
@@ -438,6 +449,7 @@ var RenderContext$ = {
     },
 
     _getTileAtLatLong: function (viewLat, viewLong) {
+        viewLong = RenderContext._wrapLongitude(viewLong);
         var layer = this.get_backgroundImageset();
         if (layer == null) {
             return null;
@@ -446,6 +458,7 @@ var RenderContext$ = {
     },
 
     getScaledAltitudeForLatLong: function (viewLat, viewLong) {
+        viewLong = RenderContext._wrapLongitude(viewLong);
         var tile = this._getTileAtLatLong(viewLat, viewLong);
         if (tile != null) {
             return tile.getSurfacePointAltitude(viewLat, viewLong, false);
@@ -454,6 +467,7 @@ var RenderContext$ = {
     },
 
     getMetersAltitudeForLatLong: function (viewLat, viewLong) {
+        viewLong = RenderContext._wrapLongitude(viewLong);
         var tile = this._getTileAtLatLong(viewLat, viewLong);
         if (tile != null) {
             return tile.getSurfacePointAltitude(viewLat, viewLong, true);
