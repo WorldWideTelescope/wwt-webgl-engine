@@ -1805,7 +1805,7 @@ var WWTControl$ = {
         return vPickRayDir;
     },
 
-    transformWorldPointToPickSpace: function (worldPoint, backBufferWidth, backBufferHeight) {
+    transformWorldPointToPickSpace: function (worldPoint, backBufferWidth, backBufferHeight, fractional=false) {
         var m = Matrix3d.multiplyMatrix(this.renderContext.get_world(), this.renderContext.get_view());
         m = Matrix3d.multiplyMatrix(m, this.renderContext.get_projection());
 
@@ -1814,15 +1814,20 @@ var WWTControl$ = {
         var vy = (worldPoint.x * m.get_m12() + worldPoint.y * m.get_m22() + worldPoint.z * m.get_m32() + m.get_m42()) / d;
 
         var p = new Vector2d();
-        p.x = Math.round((1 + vx) * backBufferWidth / 2);
-        p.y = Math.round((1 - vy) * backBufferHeight / 2);
+        p.x = (1 + vx) * backBufferWidth / 2;
+        p.y = (1 - vy) * backBufferHeight / 2;
+
+        if (!fractional) {
+          p.x = Math.round(p.x);
+          p.y = Math.round(p.y);
+        }
 
         return p;
     },
 
     // In Sky mode, (x, y) means (ra, dec)
     // In planet-like modes, (x, y) means (lon, lat)
-    getScreenPointForCoordinates: function (x, y, z=0) {
+    getScreenPointForCoordinates: function (x, y, z=0, fractional=false) {
         var planetMode = this.get_planetLike();
         var cartesian;
         if (planetMode) {
@@ -1838,7 +1843,7 @@ var WWTControl$ = {
           var pt = Vector2d.create(x, y);
           cartesian = Coordinates.sphericalSkyToCartesian(pt);
         }
-        var result = this.transformWorldPointToPickSpace(cartesian, this.renderContext.width, this.renderContext.height);
+        var result = this.transformWorldPointToPickSpace(cartesian, this.renderContext.width, this.renderContext.height, fractional);
         return result;
     },
 

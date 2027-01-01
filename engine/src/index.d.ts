@@ -3073,8 +3073,9 @@ export class WWTControl {
    * In Sky mode, (x, y) means (RA, Dec)
    * In planet-like modes (Earth and Planet), (x, y) means (lon, lat)
    * In Solar System mode, this is the (x, y, z) coordinates
+   * If fractional is specified as true, the function returns fractional (unrounded) pixel values
    */
-  getScreenPointForCoordinates(x: number, y: number, z?: number): { x: number; y: number };
+  getScreenPointForCoordinates(x: number, y: number, z?: number, fractional?: boolean): { x: number; y: number };
 
   /** For 3D mode: Return a list of two vectors corresponding to the given screen point.
    * Specific z-values for the near and far planes can optionally be specified.
