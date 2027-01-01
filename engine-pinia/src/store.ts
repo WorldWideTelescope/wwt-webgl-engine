@@ -972,12 +972,12 @@ export const engineStore = defineStore('wwt-engine', {
 
     /** Given an RA and Dec position, return the x, y coordinates of the screen point */
     findScreenPointForRADec(_state) {
-      return (pt: { ra: number; dec: number }): { x: number; y: number } => {
+      return (pt: { ra: number; dec: number }, options?: { fractional: boolean }): { x: number; y: number } => {
         if (this.$wwt.inst === null)
           throw new Error('cannot findScreenPointForRADec without linking to WWTInstance');
         if (this.backgroundImageset?.get_dataSetType() !== ImageSetType.sky)
           throw new Error('can only find screen point for RA/Dec in sky mode');
-        return this.$wwt.inst.ctl.getScreenPointForCoordinates(pt.ra / 15, pt.dec);
+        return this.$wwt.inst.ctl.getScreenPointForCoordinates(pt.ra / 15, pt.dec, 0, !!options?.fractional);
       }
     },
 
@@ -1017,15 +1017,17 @@ export const engineStore = defineStore('wwt-engine', {
      * In Sky mode, (x, y) means (RA, Dec)
      * In planet-like modes (Earth and Planet), (x, y) means (lon, lat)
      * In Solar System mode, this is the (x, y, z) coordinates
+     * If fractional is specified as true in the options, the function returns
+     * fractional (unrounded) pixel values
      */
     findScreenPointForCoordinates(_state) {
-      return (pt: { x: number; y: number; z?: number }): { x: number; y: number; } => {
+      return (pt: { x: number; y: number; z?: number }, options?: { fractional: boolean }): { x: number; y: number; } => {
         if (this.$wwt.inst === null)
           throw new Error('cannot findScreenPointForCoordinates without linking to WWTInstance');
         let x = pt.x;
         if (this.backgroundImageset?.get_dataSetType() === ImageSetType.sky)
           x /= 15;
-        return this.$wwt.inst.ctl.getScreenPointForCoordinates(x, pt.y, pt.z ?? 0);
+        return this.$wwt.inst.ctl.getScreenPointForCoordinates(x, pt.y, pt.z ?? 0, !!options?.fractional);
       }
     },
 
